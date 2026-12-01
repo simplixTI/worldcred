@@ -76,7 +76,7 @@ export function SignupWizard({ limits, rate, initialRef, agentFirstName, initial
         <motion.div key={step} initial={{ opacity: 0, x: 16 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -16 }} transition={{ duration: 0.3, ease: EASE }}>
           {step === 0 && (
             <section className="card p-6 space-y-5">
-              <div><h1 className="text-2xl font-extrabold text-navy">Quanto você precisa?</h1><p className="text-muted text-sm mt-1">Arraste e veja a parcela na hora. Depois do cadastro você escolhe entre prestações via Pix ou cartão de crédito, com taxa menor.</p></div>
+              <div><h1 className="text-2xl font-extrabold text-navy">Quanto você precisa?</h1><p className="text-muted text-sm mt-1">Arraste e veja a parcela na hora. Depois do cadastro você escolhe entre prestações via Pix ou cartão de crédito, com custo menor.</p></div>
               <LoanPicker limits={limits} rate={rate} principal={principal} term={term} onPrincipal={setPrincipal} onTerm={setTerm} />
             </section>
           )}

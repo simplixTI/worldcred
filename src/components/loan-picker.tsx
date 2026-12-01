@@ -52,7 +52,6 @@ export function LoanPicker({ limits, rate, principal, term, onPrincipal, onTerm,
           </div>
           <dl className="text-xs text-white/75 space-y-0.5 text-right">
             <div><dt className="inline">Total: </dt><dd className="inline font-bold text-white tabular-nums">{formatBRL(q.total_cents)}</dd></div>
-            <div><dt className="inline">Juros: </dt><dd className="inline tabular-nums">{formatRate(rate)} a.m.</dd></div>
             <div><dt className="inline">CET: </dt><dd className="inline tabular-nums">{formatRate(q.cet_monthly)} a.m.</dd></div>
           </dl>
         </div>

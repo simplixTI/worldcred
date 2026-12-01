@@ -16,7 +16,7 @@ export function AppShell({ session, nav, children, portalLabel }: { session: Ses
         <div className="mx-auto max-w-6xl px-4 h-16 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <Link href={nav[0]?.href ?? "/"} className="shrink-0 flex items-center" aria-label="WorldCred — início">
-              <Image src="/logo-wc-white.png" alt="WorldCred" width={126} height={42} priority className="h-8 w-auto" />
+              <Image src="/logo-wc-white.png" alt="WorldCred" width={229} height={40} priority className="h-10 w-auto" />
             </Link>
             <span className="hidden sm:inline text-[11px] font-semibold uppercase tracking-[0.14em] text-white/70 border-l border-white/15 pl-3">{portalLabel}</span>
           </div>

@@ -21,7 +21,7 @@ export default async function CadastroPage({ searchParams }: { searchParams: Pro
     <div className="min-h-dvh bg-bg">
       <header className="brand-mesh text-white">
         <div className="mx-auto max-w-3xl px-4 h-16 flex items-center justify-between">
-          <Link href="/" aria-label="WorldCred"><Image src="/logo-wc-white.png" alt="WorldCred" width={126} height={42} priority className="h-8 w-auto" /></Link>
+          <Link href="/" aria-label="WorldCred"><Image src="/logo-wc-white.png" alt="WorldCred" width={229} height={40} priority className="h-10 w-auto" /></Link>
           <Link href="/entrar" className="text-sm text-white/80 hover:text-white">Já tenho conta</Link>
         </div>
       </header>

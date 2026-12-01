@@ -11,8 +11,8 @@ import { Zap, ShieldCheck, Smartphone, CreditCard, FileCheck2, BadgeCheck, QrCod
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
-  title: "WorldCred · Crédito com Pix na conta",
-  description: "Simule em segundos, aceite pelo celular e receba via Pix. Parcelas fixas, CET transparente e portal para acompanhar tudo.",
+  title: "WorldCred · Crédito PJ com Pix na conta",
+  description: "Crédito para empresas: simule, aceite pelo celular e receba via Pix. Parcelas fixas pela Tabela Price, CET transparente e portal para acompanhar tudo.",
 };
 
 export default async function Landing({ searchParams }: { searchParams: Promise<{ ref?: string }> }) {
@@ -25,15 +25,13 @@ export default async function Landing({ searchParams }: { searchParams: Promise<
     sp.ref ? (async () => { const r = await supabase.rpc("wc_public_agent_name", { p_slug: sp.ref }); return (r.data as string | null) ?? null; })().catch(() => null) : Promise.resolve(null),
   ]);
   const cardLive = !!cardCfg?.live;
-  const cardRate = cardCfg?.monthly_rate ?? "0.10";
-  const fmtPct = (r: string) => `${(Number(r) * 100).toLocaleString("pt-BR", { maximumFractionDigits: 2 })}%`;
   const fmtK = (c: number) => `R$ ${Math.round(c / 100).toLocaleString("pt-BR")}`;
 
   return (
     <div className="min-h-dvh bg-bg">
       <header className="absolute inset-x-0 top-0 z-20">
         <div className="mx-auto max-w-6xl px-4 h-16 flex items-center justify-between">
-          <Link href="/" className="flex items-center" aria-label="WorldCred"><Image src="/logo-wc-white.png" alt="WorldCred" width={126} height={42} priority className="h-8 w-auto" /></Link>
+          <Link href="/" className="flex items-center" aria-label="WorldCred"><Image src="/logo-wc-white.png" alt="WorldCred" width={229} height={40} priority className="h-10 w-auto" /></Link>
           <nav className="hidden md:flex items-center gap-6 text-sm text-white/80">
             <a href="#como-funciona" className="hover:text-white">Como funciona</a>
             <a href="#transparencia" className="hover:text-white">Transparência</a>
@@ -49,7 +47,7 @@ export default async function Landing({ searchParams }: { searchParams: Promise<
           <div>
             {agent && <div className="rise inline-flex items-center gap-2 rounded-full bg-white/10 ring-1 ring-white/20 px-3 py-1 text-xs mb-5"><BadgeCheck size={14} className="text-green-bright" /> Indicação de {agent}</div>}
             <h1 className="rise rise-d1 text-4xl md:text-6xl font-extrabold leading-[1.02] tracking-tight">Crédito de {fmtK(loan.min_cents)} a {fmtK(loan.max_cents)}, <span className="text-green-bright">com Pix na conta</span>.</h1>
-            <p className="rise rise-d2 mt-5 text-white/75 text-lg md:text-xl leading-relaxed max-w-xl">Escolha o valor, arraste o prazo de {loan.min_term} a {loan.max_term} vezes e veja a parcela na hora. Depois do cadastro, pague em prestações via Pix ou com o cartão, a uma taxa menor.</p>
+            <p className="rise rise-d2 mt-5 text-white/75 text-lg md:text-xl leading-relaxed max-w-xl">Capital de giro para a sua empresa. Escolha o valor, arraste o prazo de {loan.min_term} a {loan.max_term} vezes e veja a parcela na hora. Depois do cadastro, pague em prestações via Pix ou no cartão, com custo menor.</p>
             <div className="rise rise-d3 mt-7 flex flex-wrap gap-3">
               <Link href={sp.ref ? `/cadastro?ref=${encodeURIComponent(sp.ref)}` : "/cadastro"} className="btn-green !px-6 !py-3 text-base">Quero crédito</Link>
               <a href="#como-funciona" className="btn bg-white/10 text-white ring-1 ring-white/20 hover:bg-white/20 !px-6 !py-3 text-base">Como funciona</a>
@@ -89,10 +87,10 @@ export default async function Landing({ searchParams }: { searchParams: Promise<
       <section id="transparencia" className="bg-navy text-white">
         <div className="mx-auto max-w-6xl px-4 py-16 md:py-24 grid lg:grid-cols-2 gap-10 items-center">
           <div>
-            <h2 className="text-3xl md:text-4xl font-extrabold">O que você vê é o que você paga.</h2>
-            <p className="text-white/70 mt-4 text-lg leading-relaxed">Parcelas fixas pela Tabela Price, juros e CET exibidos antes do aceite, nenhuma tarifa escondida. Prestações a {fmtPct(loan.monthly_rate)} ao mês; cartão a {fmtPct(cardRate)} ao mês. As condições ficam congeladas no seu contrato: mudanças futuras no catálogo não afetam você.</p>
+            <h2 className="text-3xl md:text-4xl font-extrabold">Crédito PJ com conta aberta.</h2>
+            <p className="text-white/70 mt-4 text-lg leading-relaxed">Crédito para empresas, com parcelas fixas calculadas pela <b className="text-white">Tabela Price</b>: o valor da prestação não muda do primeiro ao último mês. O Custo Efetivo Total aparece na simulação e na proposta, antes de qualquer aceite, e não há tarifa de abertura nem cobrança escondida. As condições ficam congeladas no contrato: mudanças futuras de taxa não afetam operações já assinadas.</p>
             <ul className="mt-6 space-y-3 text-white/85">
-              {["Valor líquido que cai no Pix, parcela e total antes de aceitar", "Recibo de cada pagamento no portal", "Lembretes por SMS antes e depois do vencimento, sem ligações insistentes", "Seus dados protegidos: CPF e chave Pix mascarados, acesso só seu"].map((t) => (
+              {["Parcela fixa pela Tabela Price, do começo ao fim", "Valor líquido, total e CET antes de aceitar", "Lembretes por SMS antes e depois do vencimento, sem ligações insistentes", "Seus dados protegidos: CPF e chave Pix mascarados, acesso só seu"].map((t) => (
                 <li key={t} className="flex items-start gap-3"><BadgeCheck size={18} className="text-green-bright shrink-0 mt-0.5" /> <span>{t}</span></li>
               ))}
             </ul>
@@ -112,14 +110,14 @@ export default async function Landing({ searchParams }: { searchParams: Promise<
           <div className="card p-6 md:p-8 border-green/40 relative overflow-hidden">
             <span className="badge bg-green-soft text-green">disponível agora</span>
             <h3 className="text-2xl font-extrabold text-navy mt-3">Prestações via Pix</h3>
-            <p className="text-muted mt-2 leading-relaxed">De {fmtK(loan.min_cents)} a {fmtK(loan.max_cents)}, de {loan.min_term} a {loan.max_term} parcelas fixas a {fmtPct(loan.monthly_rate)} ao mês. Dinheiro na chave Pix depois da aprovação.</p>
+            <p className="text-muted mt-2 leading-relaxed">De {fmtK(loan.min_cents)} a {fmtK(loan.max_cents)}, de {loan.min_term} a {loan.max_term} parcelas fixas calculadas pela Tabela Price. Dinheiro na chave Pix da empresa depois da aprovação.</p>
             <ul className="mt-4 space-y-1.5 text-sm text-ink">{["Parcelas fixas, sem surpresa", "CET mostrado antes de aceitar", "Pague cada parcela por QR Code Pix"].map((t) => <li key={t} className="flex items-center gap-2"><BadgeCheck size={16} className="text-green" />{t}</li>)}</ul>
             <Link href={sp.ref ? `/cadastro?ref=${encodeURIComponent(sp.ref)}` : "/cadastro"} className="btn-green w-full mt-6 !py-3 text-base">Quero crédito padrão</Link>
           </div>
           <div className="card p-6 md:p-8 relative overflow-hidden">
             <span className={`badge ${cardLive ? "bg-green-soft text-green" : "bg-warn-soft text-warn"}`}>{cardLive ? "disponível agora" : "em breve"}</span>
             <h3 className="text-2xl font-extrabold text-navy mt-3">Crédito com o cartão</h3>
-            <p className="text-muted mt-2 leading-relaxed">Use o limite do cartão, receba o valor via Pix e pague na fatura, a {fmtPct(cardRate)} ao mês. Sem análise de crédito e sem cobrança mensal; o cartão é digitado só no Mercado Pago.</p>
+            <p className="text-muted mt-2 leading-relaxed">Use o limite do cartão, receba o valor via Pix e pague na fatura. Custo menor que o das prestações, sem análise de crédito e sem cobrança mensal; o cartão é digitado só no Mercado Pago.</p>
             <ul className="mt-4 space-y-1.5 text-sm text-ink">{["Taxa menor que as prestações", "Paga na fatura: sem parcelas Pix", "Cartão digitado só no Mercado Pago"].map((t) => <li key={t} className="flex items-center gap-2"><CreditCard size={16} className="text-navy/60" />{t}</li>)}</ul>
             <Link href={sp.ref ? `/cadastro?ref=${encodeURIComponent(sp.ref)}` : "/cadastro"} className={`${cardLive ? "btn-green" : "btn-outline"} w-full mt-6 !py-3 text-base`}>{cardLive ? "Quero com o cartão" : "Cadastrar e ser avisado"}</Link>
           </div>
@@ -143,7 +141,7 @@ export default async function Landing({ searchParams }: { searchParams: Promise<
 
       <footer className="border-t border-line">
         <div className="mx-auto max-w-6xl px-4 py-8 flex flex-col md:flex-row items-center justify-between gap-3 text-xs text-muted">
-          <Image src="/logo-wc.png" alt="WorldCred" width={110} height={36} className="h-6 w-auto" />
+          <Image src="/logo-wc.png" alt="WorldCred" width={183} height={32} className="h-8 w-auto" />
           <span>World Serviços de Crédito LTDA · CNPJ 35.850.108/0001-58</span>
           <Link href="/entrar" className="underline">Área do agente e do cliente</Link>
         </div>

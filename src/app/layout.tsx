@@ -9,7 +9,7 @@ const mono = JetBrains_Mono({ subsets: ["latin"], weight: ["400", "500"], variab
 export const metadata: Metadata = {
   title: { default: "WorldCred", template: "%s · WorldCred" },
   description: "Originação, gestão e cobrança de crédito",
-  icons: { icon: "/logo-wc.png" },
+  icons: { icon: [{ url: "/icon-wc.png", type: "image/png" }], shortcut: "/favicon.ico", apple: "/icon-wc.png" },
 };
 
 export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#101e5a" };

@@ -5,7 +5,7 @@ import { CountUp } from "./motion";
 import { Inbox } from "lucide-react";
 
 export function Logo({ size = 36 }: { size?: number }) {
-  return <Image src="/logo-wc.png" alt="WorldCred" width={Math.round(size * 3)} height={size} priority className="h-auto w-auto" style={{ maxHeight: size }} />;
+  return <Image src="/logo-wc.png" alt="WorldCred" width={Math.round(size * 5.71)} height={size} priority className="w-auto" style={{ height: size }} />;
 }
 
 export function PageTitle({ title, subtitle, action }: { title: string; subtitle?: string; action?: React.ReactNode }) {
