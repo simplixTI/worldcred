@@ -13,9 +13,9 @@ export function Simulator({ limits, rate, refSlug = "" }: { limits: PickerLimits
         <h2 className="text-lg font-bold text-white">Monte o seu crédito</h2>
         <span className="badge bg-green-bright/20 text-green-soft">sem compromisso</span>
       </div>
-      <LoanPicker limits={limits} rate={rate} principal={principal} term={term} onPrincipal={setPrincipal} onTerm={setTerm} variant="hero">
+      <LoanPicker limits={limits} rate={rate} principal={principal} term={term} onPrincipal={setPrincipal} onTerm={setTerm} variant="hero" detailed={false}>
         <a href={href} className="btn-green w-full mt-5 !py-3.5 text-base">Quero este crédito</a>
-        <p className="text-[11px] text-white/50 mt-3 leading-relaxed flex items-start gap-1.5"><ShieldCheck size={13} className="mt-0.5 shrink-0" /> Parcelas fixas pela Tabela Price, para empresas. Depois do cadastro você escolhe pagar em prestações via Pix ou no cartão, com custo menor. Sujeito a análise de crédito.</p>
+        <p className="text-[11px] text-white/50 mt-3 leading-relaxed flex items-start gap-1.5"><ShieldCheck size={13} className="mt-0.5 shrink-0" /> Simulação para empresas. Depois do cadastro você escolhe pagar em prestações via Pix ou no cartão, com custo menor, e vê o total e o CET antes de aceitar. Sujeito a análise de crédito.</p>
       </LoanPicker>
     </div>
   );

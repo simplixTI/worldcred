@@ -31,8 +31,9 @@ function Range({ value, min, max, step, onChange, label, format, dark }: { value
  * Seletor de crédito: valor livre + prazo em barra. Mostra a parcela em tempo real.
  * `variant="hero"` para o fundo escuro da landing; `"card"` para páginas internas.
  */
-export function LoanPicker({ limits, rate, principal, term, onPrincipal, onTerm, variant = "card", children }: {
-  limits: PickerLimits; rate: string; principal: number; term: number; onPrincipal: (v: number) => void; onTerm: (v: number) => void; variant?: "hero" | "card"; children?: React.ReactNode;
+export function LoanPicker({ limits, rate, principal, term, onPrincipal, onTerm, variant = "card", detailed = true, children }: {
+  limits: PickerLimits; rate: string; principal: number; term: number; onPrincipal: (v: number) => void; onTerm: (v: number) => void;
+  variant?: "hero" | "card"; /** false na simulação pública: só a parcela. Total, CET e ajuste ficam no portal e na proposta. */ detailed?: boolean; children?: React.ReactNode;
 }) {
   const q = useLoanQuote(principal, term, rate);
   const reduce = useReducedMotion();
@@ -50,12 +51,16 @@ export function LoanPicker({ limits, rate, principal, term, onPrincipal, onTerm,
             <div className="text-xs uppercase tracking-[0.12em] text-white/60">{term} parcelas de</div>
             <div className="text-4xl md:text-5xl font-extrabold tabular-nums leading-none mt-1 text-white"><CountUp value={q.regular_installment_cents} kind="brl" duration={0.45} /></div>
           </div>
-          <dl className="text-xs text-white/75 space-y-0.5 text-right">
-            <div><dt className="inline">Total: </dt><dd className="inline font-bold text-white tabular-nums">{formatBRL(q.total_cents)}</dd></div>
-            <div><dt className="inline">CET: </dt><dd className="inline tabular-nums">{formatRate(q.cet_monthly)} a.m.</dd></div>
-          </dl>
+          {detailed ? (
+            <dl className="text-xs text-white/75 space-y-0.5 text-right">
+              <div><dt className="inline">Total: </dt><dd className="inline font-bold text-white tabular-nums">{formatBRL(q.total_cents)}</dd></div>
+              <div><dt className="inline">CET: </dt><dd className="inline tabular-nums">{formatRate(q.cet_monthly)} a.m.</dd></div>
+            </dl>
+          ) : (
+            <span className="text-[11px] text-white/60 text-right leading-snug">Contrato via Sistema<br />da Tabela Price</span>
+          )}
         </div>
-        {q.last_installment_adjustment_cents !== 0 && <div className="relative text-[11px] text-white/55 mt-2">última parcela de {formatBRL(q.last_installment_cents)}</div>}
+        {detailed && q.last_installment_adjustment_cents !== 0 && <div className="relative text-[11px] text-white/55 mt-2">última parcela de {formatBRL(q.last_installment_cents)}</div>}
       </div>
       {children}
     </div>
