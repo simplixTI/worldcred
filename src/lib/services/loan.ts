@@ -4,7 +4,7 @@ import { buildSchedule } from "@/lib/finance/price";
 import { getSetting } from "./settings";
 
 export interface LoanSettings { monthly_rate: string; min_cents: number; max_cents: number; step_cents: number; min_term: number; max_term: number; }
-export const DEFAULT_LOAN: LoanSettings = { monthly_rate: "0.15", min_cents: 50000, max_cents: 1000000, step_cents: 10000, min_term: 4, max_term: 20 };
+export const DEFAULT_LOAN: LoanSettings = { monthly_rate: "0.08", min_cents: 50000, max_cents: 5000000, step_cents: 10000, min_term: 4, max_term: 20 };
 
 export async function getLoanSettings(): Promise<LoanSettings> {
   return { ...DEFAULT_LOAN, ...(await getSetting<Partial<LoanSettings>>("loan", {})) };

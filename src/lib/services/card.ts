@@ -8,7 +8,7 @@ import { pixProvider, PixTimeoutError } from "@/lib/pix";
 import { redact } from "@/lib/utils/mask";
 
 export interface CardSettings { enabled: boolean; provider: string | null; integration_approved: boolean; monthly_rate: string; max_installments: number; min_cents: number; max_cents: number; allow_disburse_before_release: boolean; }
-export const DEFAULT_CARD: CardSettings = { enabled: false, provider: "mercadopago", integration_approved: false, monthly_rate: "0.15", max_installments: 12, min_cents: 100000, max_cents: 1000000, allow_disburse_before_release: true };
+export const DEFAULT_CARD: CardSettings = { enabled: false, provider: "mercadopago", integration_approved: false, monthly_rate: "0.06", max_installments: 12, min_cents: 100000, max_cents: 5000000, allow_disburse_before_release: true };
 
 /** E-mail aceito pelo Mercado Pago: formato válido e TLD real (recusa .demo/.local/.test). Fallback técnico no domínio da WorldCred. */
 export function payerEmailFor(candidates: (string | null | undefined)[], customerId: string): string {
