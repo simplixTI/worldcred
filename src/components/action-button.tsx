@@ -11,15 +11,17 @@ type ServerAction = (...args: any[]) => Promise<State>;
  * Botão para Server Actions. Recebe a referência da action e os argumentos (serializáveis),
  * para poder ser usado dentro de Server Components. Com `prompt`, o texto digitado é anexado como último argumento.
  */
-export function ActionButton({ label, action, args = [], prompt: promptText, confirm: confirmText, className = "btn-outline !py-1.5 !px-3 text-xs", showResult = true }: {
+export function ActionButton({ label, action, args = [], prompt: promptText, confirm: confirmText, className = "btn-outline !py-1.5 !px-3 text-xs", showResult = true, disabled = false }: {
   label: string; action: ServerAction; args?: unknown[]; prompt?: string; confirm?: string; className?: string; showResult?: boolean;
+  /** Trava o botão por regra de negócio, não por estar em voo. */
+  disabled?: boolean;
 }) {
   const [pending, start] = useTransition();
   const [res, setRes] = useState<State>();
   const router = useRouter();
   return (
     <span className="inline-flex flex-col gap-1 max-w-md">
-      <button className={className} disabled={pending} aria-busy={pending} onClick={() => start(async () => {
+      <button className={className} disabled={pending || disabled} aria-busy={pending} onClick={() => start(async () => {
         const finalArgs = [...args];
         if (promptText) { const v = window.prompt(promptText); if (v === null) return; finalArgs.push(v); }
         if (confirmText && !window.confirm(confirmText)) return;

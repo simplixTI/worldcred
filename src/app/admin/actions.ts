@@ -182,6 +182,68 @@ export const settleWithExcess = wrap(async (
     : `Parcela quitada e ${brl(excedente)} abatidos do principal. Saldo agora ${brl(Number(r.saldo_cents))}, em ${r.parcelas_novas} parcelas.`;
 }, ["/admin", "/admin/cobranca", "/admin/relatorio"]);
 
+// ---------- Ajuste de condições na proposta ----------
+/** Simulação da nova condição, para a tela mostrar antes de gravar. */
+export async function previewRepriceAction(principalCents: number, monthlyRate: string, termMonths: number) {
+  await admin();
+  const { buildSchedule } = await import("@/lib/finance/price");
+  try {
+    return { snapshot: buildSchedule({ principalCents, monthlyRate, termMonths }) };
+  } catch (e) {
+    return { error: (e as Error).message };
+  }
+}
+
+/**
+ * Ajusta taxa e prazo durante a análise e manda a proposta de volta ao cliente.
+ * Mudou a condição, cai o aceite anterior: ele concordou com outro contrato.
+ */
+export const repriceProposal = wrap(async (
+  proposalId: string, monthlyRate: string, termMonths: number, note: string, avisar: boolean,
+) => {
+  const s = await admin();
+  const { adminClient } = await import("@/lib/supabase/admin");
+  const { buildSchedule } = await import("@/lib/finance/price");
+  const db = adminClient();
+
+  const { data: p } = await db.from("proposals")
+    .select("principal_cents, customer_id, schedule_snapshot, status").eq("id", proposalId).maybeSingle();
+  if (!p) throw new Error("Proposta não encontrada.");
+
+  const rate = Number(monthlyRate);
+  if (!Number.isFinite(rate) || rate < 0 || rate > 1) throw new Error("Taxa fora do intervalo (0 a 100% ao mês).");
+  if (!Number.isInteger(termMonths) || termMonths < 1) throw new Error("Prazo inválido.");
+
+  const antigo = p.schedule_snapshot as { product?: unknown };
+  const snapshot = {
+    ...buildSchedule({ principalCents: p.principal_cents, monthlyRate, termMonths }),
+    product: antigo?.product ?? null,
+  };
+
+  const r = await rpc<{ aceite_invalidado: boolean }>("wc_reprice_proposal", {
+    p_proposal: proposalId, p_monthly_rate: rate, p_term_months: termMonths,
+    p_snapshot: snapshot, p_actor: s.userId, p_note: note || null,
+  });
+
+  let aviso = "";
+  if (avisar) {
+    try {
+      const { createPortalLink } = await import("@/lib/services/links");
+      const { notifyCustomer } = await import("@/lib/services/notify");
+      const { data: c } = await db.from("customers").select("phone").eq("id", p.customer_id).single();
+      const { url } = await createPortalLink(p.customer_id, null, 72);
+      const sms = await notifyCustomer(c?.phone ?? "", `Sua proposta da WorldCred foi atualizada. Confira e aceite: ${url}`);
+      aviso = sms.ok ? " Cliente avisado." : ` Aviso ao cliente falhou (${sms.error}).`;
+    } catch (e) {
+      aviso = ` Não foi possível avisar o cliente (${(e as Error).message}).`;
+    }
+  }
+
+  return r.aceite_invalidado
+    ? `Condição atualizada. O aceite anterior foi invalidado: o cliente precisa aceitar de novo.${aviso}`
+    : `Condição atualizada e proposta reenviada.${aviso}`;
+}, ["/admin/propostas", "/admin"]);
+
 export const sendWhatsAppTest = wrap(async (phone: string) => {
   await admin();
   const p = whatsappProvider();

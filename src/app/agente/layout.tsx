@@ -8,6 +8,7 @@ export default async function AgentLayout({ children }: { children: React.ReactN
   return (
     <AppShell session={session} portalLabel="Portal do agente" nav={[
       { href: "/agente", label: "Minhas indicações" },
+      { href: "/agente/link", label: "Meu link" },
       { href: "/agente/propostas", label: "Propostas" },
       { href: "/agente/carteira", label: "Contratos" },
       { href: "/agente/casos", label: "Casos" },
