@@ -50,7 +50,6 @@ const recebido = soma(parcelas, (p) => p.paid_cents);
 
 // ------------------------------------------------------------- planilha
 const relSaldo = soma(planilha.relatorio, (r) => r.saldo_devedor_cents);
-const relNaRua = soma(planilha.relatorio, (r) => r.na_rua_cents);
 const relMes = soma(planilha.relatorio, (r) => r.valor_cents);
 // AMANCY: o banco usa o saldo da ficha (R$ 3.615,50), o relatório digitou o de depois
 const amancy = planilha.fichas.find((f) => f.apelido === "AMANCY SABERES - METRO RIO");
