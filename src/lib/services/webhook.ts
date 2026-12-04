@@ -39,6 +39,47 @@ export async function processPixWebhook(rawBody: string, headers: Record<string,
   return { status: 200, body: result };
 }
 
+/**
+ * Excedente de uma cobrança com valor combinado.
+ *
+ * O destino foi decidido quando o admin emitiu o QR, não agora: se a cobrança
+ * carrega o modo, o extra abate o principal sozinho e o item de conciliação é
+ * encerrado. Sem modo — ou sem saber quem autorizou — o dinheiro fica na fila
+ * para alguém decidir, que é o certo quando ninguém combinou nada.
+ */
+async function amortizarExcedente(
+  reference: string,
+  aplicado: { payment_id: string; installment_id: string },
+  paidAt: string,
+): Promise<Record<string, unknown>> {
+  const db = adminClient();
+  const { data: ch } = await db.from("pix_charges")
+    .select("excess_mode, created_by, amount_cents").eq("reference", reference).maybeSingle();
+  if (!ch?.excess_mode) return { excedente: "aguardando conciliação" };
+  if (!ch.created_by) return { excedente: "sem autor na cobrança; aguardando conciliação" };
+
+  const { data: pag } = await db.from("payments")
+    .select("amount_cents, applied_cents").eq("id", aplicado.payment_id).single();
+  const excedente = Number(pag!.amount_cents) - Number(pag!.applied_cents);
+  if (excedente <= 0) return { excedente: 0 };
+
+  try {
+    const { aplicarAmortizacao } = await import("./amortization");
+    const r = await aplicarAmortizacao(
+      aplicado.installment_id, excedente, ch.excess_mode as "encurtar" | "reduzir",
+      paidAt.slice(0, 10), `excedente do Pix ${reference}`, ch.created_by,
+    );
+    await rpc("wc_resolve_excess", {
+      p_payment: aplicado.payment_id, p_actor: ch.created_by,
+      p_note: `amortizado (${ch.excess_mode})`,
+    });
+    return { excedente_amortizado: excedente, modo: ch.excess_mode, saldo_cents: r.saldo_cents };
+  } catch (e) {
+    // amortização falhou: o pagamento continua válido e o excedente fica na fila
+    return { excedente: `falha ao amortizar: ${(e as Error).message}` };
+  }
+}
+
 async function handle(event: WebhookEvent, eventId: string): Promise<Record<string, unknown>> {
   const provider = pixProvider();
   switch (event.kind) {
@@ -51,11 +92,16 @@ async function handle(event: WebhookEvent, eventId: string): Promise<Record<stri
       const e2e = st.endToEndId ?? event.endToEndId;
       if (!amount || !e2e) return { outcome: "ignored", reason: "provedor sem valor/endToEndId" };
       if (event.amountCents != null && event.amountCents !== amount) return { outcome: "ignored", reason: "valor do evento diverge do provedor" };
-      return rpc("wc_apply_payment", {
+      const aplicado = await rpc<{ outcome: string; payment_id: string; installment_id: string }>("wc_apply_payment", {
         p_provider: provider.name, p_external_payment_id: e2e, p_reference: event.reference, p_amount_cents: amount,
         p_paid_at: st.paidAt ?? event.paidAt ?? new Date().toISOString(), p_provider_event_id: eventId, p_payer: null,
         p_receiver_account: st.receiverAccount ?? event.receiverAccount,
       });
+      if (aplicado.outcome === "applied_with_excess") {
+        const extra = await amortizarExcedente(event.reference, aplicado, st.paidAt ?? event.paidAt ?? new Date().toISOString());
+        return { ...aplicado, ...extra };
+      }
+      return aplicado;
     }
     case "charge.expired": {
       if (!event.reference) return { outcome: "ignored" };

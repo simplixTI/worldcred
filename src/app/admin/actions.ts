@@ -244,6 +244,50 @@ export const repriceProposal = wrap(async (
     : `Condição atualizada e proposta reenviada.${aviso}`;
 }, ["/admin/propostas", "/admin"]);
 
+// ---------- Cobrança com valor combinado ----------
+/** Emite o QR da parcela no valor combinado, com o destino do excedente junto. */
+export async function createChargeAction(
+  installmentId: string, amountCents: number, excessMode: "encurtar" | "reduzir" | null,
+) {
+  const s = await admin();
+  try {
+    const { getOrCreateCharge } = await import("@/lib/services/charges");
+    const charge = await getOrCreateCharge(installmentId, s.userId, {
+      amountCents, excessMode: excessMode ?? undefined,
+    });
+    return { charge };
+  } catch (e) {
+    return { error: (e as Error).message };
+  }
+}
+
+/** Manda a cobrança vigente para o cliente no WhatsApp, com QR e copia e cola. */
+export const sendChargeAction = wrap(async (installmentId: string) => {
+  await admin();
+  const { buildInstallmentMessage, getWhatsAppSettings } = await import("@/lib/services/messages");
+  const { whatsappProvider } = await import("@/lib/messaging");
+  const { adminClient } = await import("@/lib/supabase/admin");
+
+  const { data: i } = await adminClient().from("installments")
+    .select("contracts(customers(phone))").eq("id", installmentId).maybeSingle();
+  const fone = (i?.contracts as unknown as { customers: { phone: string | null } } | null)?.customers?.phone;
+  if (!fone) throw new Error("Cliente sem telefone cadastrado.");
+
+  const wa = await getWhatsAppSettings();
+  const built = await buildInstallmentMessage(installmentId, "D0", { withQr: wa.send_qr_image });
+  if ("skip" in built) throw new Error(`Não dá para enviar: ${built.skip}`);
+
+  const p = whatsappProvider();
+  const r = built.imageBase64
+    ? await p.sendImage(fone, built.imageBase64, built.text)
+    : await p.sendText(fone, built.text);
+  if (!r.ok) throw new Error(`Envio falhou: ${r.error}`);
+  if (wa.send_copy_paste && built.copyPaste) await p.sendText(fone, built.copyPaste).catch(() => {});
+  return p.name === "mock"
+    ? "Enviado pelo provedor simulado — nada saiu de verdade. Configure o WhatsApp para valer."
+    : "Cobrança enviada no WhatsApp.";
+}, ["/admin"]);
+
 export const sendWhatsAppTest = wrap(async (phone: string) => {
   await admin();
   const p = whatsappProvider();

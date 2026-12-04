@@ -5,6 +5,7 @@ import { PageTitle, Kpi, StatusBadge, Alert, Money } from "@/components/ui";
 import { TONE, type Situacao } from "@/components/portfolio-tone";
 import { PageEnter } from "@/components/motion";
 import { SettleButton } from "./settle";
+import { ChargeButton } from "./charge";
 import { KIND_LABEL, KIND_HINT, type ContractKind } from "@/lib/services/portfolio";
 import { formatBRL } from "@/lib/finance/money";
 import { todaySP, formatDateBR, daysOverdue } from "@/lib/finance/dates";
@@ -157,13 +158,23 @@ export default async function ContratoCarteira({ params }: { params: Promise<{ i
                       </td>
                       <td className="px-4 py-2">
                         {["open", "partial"].includes(i.status) && (
-                          <SettleButton
-                            installmentId={i.id}
-                            numero={i.number}
-                            restanteCents={i.amount_cents - i.paid_cents}
-                            vencimento={i.due_date}
-                            hoje={today}
-                          />
+                          <div className="flex flex-col gap-1.5">
+                            <div className="flex gap-1.5">
+                              <ChargeButton
+                                installmentId={i.id}
+                                numero={i.number}
+                                restanteCents={i.amount_cents - i.paid_cents}
+                                temTelefone={Boolean(cliente.phone)}
+                              />
+                              <SettleButton
+                                installmentId={i.id}
+                                numero={i.number}
+                                restanteCents={i.amount_cents - i.paid_cents}
+                                vencimento={i.due_date}
+                                hoje={today}
+                              />
+                            </div>
+                          </div>
                         )}
                       </td>
                     </tr>
