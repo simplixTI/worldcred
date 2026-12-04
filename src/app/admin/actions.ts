@@ -141,6 +141,47 @@ export const settleInstallment = wrap(async (installmentId: string, amountCents:
     : "Parcela quitada e registrada na auditoria.";
 }, ["/admin", "/admin/cobranca", "/admin/relatorio"]);
 
+/** Os dois planos de amortização, para a tela da baixa mostrar lado a lado. */
+export async function previewExcedenteAction(installmentId: string, excedenteCents: number) {
+  await admin();
+  const { previewExcedente } = await import("@/lib/services/amortization");
+  return previewExcedente(installmentId, excedenteCents);
+}
+
+/**
+ * Pagamento maior que a parcela: quita a parcela e o que sobra abate o
+ * principal, com as parcelas futuras refeitas no modo escolhido pelo admin.
+ * Os dois passos são registrados em separado — um pagamento da parcela e um de
+ * amortização —, porque no extrato eles são coisas diferentes.
+ */
+export const settleWithExcess = wrap(async (
+  installmentId: string, totalCents: number, mode: "encurtar" | "reduzir", paidAt: string, note: string,
+) => {
+  const s = await admin();
+  const { adminClient } = await import("@/lib/supabase/admin");
+  const { aplicarAmortizacao } = await import("@/lib/services/amortization");
+  const hoje = new Date().toISOString().slice(0, 10);
+  if (paidAt > hoje) throw new Error("A data do pagamento não pode estar no futuro.");
+
+  const { data: i } = await adminClient().from("installments")
+    .select("amount_cents, paid_cents").eq("id", installmentId).maybeSingle();
+  if (!i) throw new Error("Parcela não encontrada.");
+  const falta = Number(i.amount_cents) - Number(i.paid_cents);
+  if (totalCents <= falta) throw new Error("Use a baixa simples: o valor não passa do que falta na parcela.");
+
+  const excedente = totalCents - falta;
+  await rpc("wc_manual_settle", {
+    p_installment: installmentId, p_amount_cents: falta, p_actor: s.userId,
+    p_note: note?.trim() || "baixa manual pelo admin", p_paid_at: `${paidAt}T12:00:00-03:00`,
+  });
+  const r = await aplicarAmortizacao(installmentId, excedente, mode, paidAt, note, s.userId);
+
+  const brl = (c: number) => (c / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+  return r.parcelas_novas === 0
+    ? `Parcela quitada e ${brl(excedente)} amortizados. Contrato liquidado.`
+    : `Parcela quitada e ${brl(excedente)} abatidos do principal. Saldo agora ${brl(Number(r.saldo_cents))}, em ${r.parcelas_novas} parcelas.`;
+}, ["/admin", "/admin/cobranca", "/admin/relatorio"]);
+
 export const sendWhatsAppTest = wrap(async (phone: string) => {
   await admin();
   const p = whatsappProvider();
