@@ -132,7 +132,7 @@ describeIf("fluxo ponta a ponta (sandbox)", () => {
     expect(q!.status).toBe("queued");
     const { dispatchDueMessages } = await import("@/lib/services/collections");
     await db.from("message_queue").update({ scheduled_for: new Date(Date.now() - 86400_000).toISOString() }).eq("id", q!.id);
-    const r = await dispatchDueMessages(new Date(new Date().setUTCHours(15, 0, 0, 0))); // 12:00 SP (dentro da janela)
+    const r = await dispatchDueMessages(new Date(new Date().setUTCHours(15, 0, 0, 0)), 100, [q!.id]); // 12:00 SP (dentro da janela)
     expect(r.outside_window).toBe(false);
     const { data: q2 } = await db.from("message_queue").select("status, attempts, last_error").eq("id", q!.id).single();
     expect(q2!.status).toBe("failed"); expect(q2!.attempts).toBe(1); expect(q2!.last_error).toMatch(/recusou/);

@@ -68,7 +68,8 @@ describeIf("régua de WhatsApp com QR do Pix", () => {
   it("despacha pelo WhatsApp dentro da janela e registra o envio", async () => {
     const { dispatchDueMessages } = await import("@/lib/services/collections");
     await db.from("message_queue").update({ scheduled_for: new Date(Date.now() - 60_000).toISOString() }).eq("installment_id", instId);
-    const r = await dispatchDueMessages(new Date(new Date().setUTCHours(15, 0, 0, 0)));
+    const { data: meus } = await db.from("message_queue").select("id").eq("installment_id", instId);
+    const r = await dispatchDueMessages(new Date(new Date().setUTCHours(15, 0, 0, 0)), 100, meus!.map((m) => m.id));
     expect(r.outside_window).toBe(false);
     const { data: msg } = await db.from("message_queue").select("status, provider, sent_body").eq("installment_id", instId).single();
     expect(msg!.status).toBe("sent");

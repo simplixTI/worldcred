@@ -13,14 +13,20 @@ export async function runCollectionCycle(now: Date = new Date()) {
   return { enqueued, dispatched };
 }
 
-export async function dispatchDueMessages(now: Date = new Date(), limit = 100) {
+/**
+ * Despacha o que está vencido na fila, dentro da janela de horário.
+ * `ids` restringe a mensagens específicas — é o reenvio pontual do admin, e é o
+ * que mantém um teste falando só da própria mensagem em vez da carteira inteira.
+ */
+export async function dispatchDueMessages(now: Date = new Date(), limit = 100, ids?: string[]) {
   const db = adminClient();
   const cfg = await getCollectionSettings();
   if (!withinWindow(now, cfg.window_start, cfg.window_end)) return { sent: 0, skipped: 0, failed: 0, outside_window: true };
-  const { data: due } = await db.from("message_queue").select("*")
+  let q = db.from("message_queue").select("*")
     .in("status", ["queued", "failed"]).lte("scheduled_for", now.toISOString())
-    .or(`next_attempt_at.is.null,next_attempt_at.lte.${now.toISOString()}`)
-    .order("scheduled_for").limit(limit);
+    .or(`next_attempt_at.is.null,next_attempt_at.lte.${now.toISOString()}`);
+  if (ids?.length) q = q.in("id", ids);
+  const { data: due } = await q.order("scheduled_for").limit(limit);
   let sent = 0, skipped = 0, failed = 0;
   for (const m of due ?? []) {
     if (m.attempts >= m.max_attempts) continue;
