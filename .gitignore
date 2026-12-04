@@ -43,3 +43,9 @@ next-env.d.ts
 # ambiente
 .env
 .env.local
+
+# planilhas de migracao com dados reais de clientes
+A a Z TESTE.xlsx
+TESTE REL.xlsx
+scripts/migracao/carteira.json
+scripts/migracao/RELATORIO.txt
