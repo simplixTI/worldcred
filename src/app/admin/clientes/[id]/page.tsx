@@ -6,6 +6,8 @@ import { TONE, type Situacao } from "@/components/portfolio-tone";
 import { ClientForm } from "../client-form";
 import { getClient, activeAgents } from "@/lib/services/clients";
 import { INCOME_SOURCE, type IncomeSource } from "@/lib/services/clients.types";
+import { qualidadeDaRenda } from "@/lib/services/lead-grade";
+import { GRADE_TONE } from "@/components/lead-cards";
 import { KIND_LABEL, type ContractKind } from "@/lib/services/portfolio";
 import { formatBRL } from "@/lib/finance/money";
 import { formatCNPJ } from "@/lib/utils/mask";
@@ -69,6 +71,20 @@ export default async function ClienteFicha({ params }: { params: Promise<{ id: s
       <div className={`card mt-3 flex flex-wrap items-center gap-x-8 gap-y-2 px-5 py-3.5 text-sm ${cliente.gross_income_cents ? "" : "ring-1 ring-warn/30"}`}>
         {cliente.gross_income_cents ? (
           <>
+            {/* CLT ou não, em primeiro lugar: é o que mais muda a leitura de risco */}
+            {(() => {
+              const q = qualidadeDaRenda({
+                income_source: cliente.income_source,
+                employment_months: cliente.employment_months,
+              });
+              const t = GRADE_TONE[q.faixa];
+              return (
+                <span className={`badge ${t.chip}`}>
+                  <t.Icon size={12} className="mr-1" />
+                  {cliente.income_source === "clt" ? "CLT" : "Não CLT"} · {q.motivo}
+                </span>
+              );
+            })()}
             <span>
               <span className="text-muted">Renda bruta </span>
               <b className="tabular-nums text-navy">{formatBRL(cliente.gross_income_cents)}</b>
