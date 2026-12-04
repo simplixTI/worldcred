@@ -5,8 +5,10 @@ import { PageEnter } from "@/components/motion";
 import { TONE, type Situacao } from "@/components/portfolio-tone";
 import { ClientForm } from "../client-form";
 import { getClient } from "@/lib/services/clients";
+import { INCOME_SOURCE, type IncomeSource } from "@/lib/services/clients.types";
 import { KIND_LABEL, type ContractKind } from "@/lib/services/portfolio";
 import { formatBRL } from "@/lib/finance/money";
+import { formatCNPJ } from "@/lib/utils/mask";
 import { formatDateBR } from "@/lib/finance/dates";
 import { ArrowLeft, FileSpreadsheet, UserCheck } from "lucide-react";
 
@@ -55,6 +57,42 @@ export default async function ClienteFicha({ params }: { params: Promise<{ id: s
         <Kpi label="Cliente desde" value={formatDateBR(desde)} hint={cliente.origin === "planilha" ? "primeiro movimento da ficha A a Z" : "cadastrado no sistema"} />
       </div>
 
+      {cliente.gross_income_cents ? (
+        <div className="mt-3 card flex flex-wrap items-center gap-x-8 gap-y-2 px-5 py-3.5 text-sm">
+          <span>
+            <span className="text-muted">Renda bruta </span>
+            <b className="text-navy tabular-nums">{formatBRL(cliente.gross_income_cents)}</b>
+            <span className="text-muted">/mês</span>
+          </span>
+          <span>
+            <span className="text-muted">Fonte </span>
+            <b className="text-navy">{INCOME_SOURCE[cliente.income_source as IncomeSource] ?? "—"}</b>
+          </span>
+          {cliente.income_company && (
+            <span><span className="text-muted">Empresa </span><b className="text-navy">{cliente.income_company}</b></span>
+          )}
+          {cliente.income_cnpj && (
+            <span className="tabular-nums"><span className="text-muted">CNPJ </span><b className="text-navy">{formatCNPJ(cliente.income_cnpj)}</b></span>
+          )}
+          {cliente.employment_months ? (
+            <span>
+              <span className="text-muted">Há </span>
+              <b className="text-navy">
+                {cliente.employment_months >= 12
+                  ? `${Math.floor(cliente.employment_months / 12)} ano${Math.floor(cliente.employment_months / 12) > 1 ? "s" : ""}`
+                  : `${cliente.employment_months} meses`}
+              </b>
+            </span>
+          ) : null}
+          {/* comprometimento: quanto do que entra por mês já está preso na dívida */}
+          {atraso === 0 && contratos.length > 0 && (
+            <span className="ml-auto text-xs text-muted">
+              declarada em {formatDateBR(cliente.income_updated_at ?? cliente.updated_at)}
+            </span>
+          )}
+        </div>
+      ) : null}
+
       <div className="mt-6 grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,420px)]">
         <section className="card p-5">
           <h2 className="mb-4 text-sm font-bold uppercase tracking-[0.08em] text-muted">Cadastro</h2>
@@ -68,6 +106,11 @@ export default async function ClienteFicha({ params }: { params: Promise<{ id: s
               email: cliente.email,
               address: cliente.address,
               document_rg: cliente.document_rg,
+              income_source: cliente.income_source,
+              income_cnpj: cliente.income_cnpj,
+              income_company: cliente.income_company,
+              employment_months: cliente.employment_months,
+              gross_income_cents: cliente.gross_income_cents,
             }}
           />
           {cliente.origin === "planilha" && (

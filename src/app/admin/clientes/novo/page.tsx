@@ -18,7 +18,11 @@ export default function NovoCliente() {
       />
       <div className="card max-w-3xl p-5">
         <ClientForm
-          cliente={{ nickname: "", full_name: "", cpf: "", phone: "", email: "", address: "", document_rg: "" }}
+          cliente={{
+            nickname: "", full_name: "", cpf: "", phone: "", email: "", address: "", document_rg: "",
+            income_source: null, income_cnpj: null, income_company: null,
+            employment_months: null, gross_income_cents: null,
+          }}
         />
       </div>
     </PageEnter>

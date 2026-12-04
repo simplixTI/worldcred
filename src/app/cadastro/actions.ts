@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { headers } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
 import { adminClient, rpc } from "@/lib/supabase/admin";
-import { isValidCPF, normalizePhoneBR, onlyDigits } from "@/lib/utils/mask";
+import { isValidCPF, isValidCNPJ, normalizePhoneBR, onlyDigits } from "@/lib/utils/mask";
 import { cpfHash } from "@/lib/services/customers";
 import { getLoanSettings, validateLoanChoice } from "@/lib/services/loan";
 import { lookupCpf, type CpfLookupResult } from "@/lib/services/cpf-lookup";
@@ -46,6 +46,18 @@ export async function selfSignupAction(_prev: SignupState, formData: FormData): 
   if (formData.get("consent") !== "on") return { error: "Precisamos do seu consentimento para analisar o crédito." };
   try { validateLoanChoice(await getLoanSettings(), principal, term); } catch { return { error: "Escolha o valor e o prazo do crédito." }; }
 
+  // renda declarada: é o que a análise usa para decidir valor e taxa
+  const FONTES = ["clt", "pj", "autonomo", "empresario", "aposentado", "outro"];
+  const COM_CNPJ = ["clt", "pj", "empresario"];
+  const fonte = f("income_source");
+  const cnpj = onlyDigits(f("income_cnpj"));
+  const meses = Number(f("employment_months")) || 0;
+  const bruto = Number(f("gross_income_cents")) || 0;
+  if (!FONTES.includes(fonte)) return { error: "Informe de onde vem sua renda." };
+  if (bruto <= 0) return { error: "Informe sua renda bruta mensal." };
+  if (meses <= 0 || meses > 960) return { error: "Informe há quanto tempo você tem essa renda." };
+  if (COM_CNPJ.includes(fonte) && !isValidCNPJ(cnpj)) return { error: "CNPJ inválido: confira os dígitos." };
+
   const db = adminClient();
   let agentId: string | null = null;
   if (code) {
@@ -64,8 +76,15 @@ export async function selfSignupAction(_prev: SignupState, formData: FormData): 
   try {
     const { error: pErr } = await db.from("profiles").insert({ id: uid, role: "client", full_name: name, email, phone });
     if (pErr) throw new Error(pErr.message);
-    const reg = await rpc<{ customer_id: string }>("wc_self_register_customer", { p_user_id: uid, p_full_name: name, p_cpf: cpf, p_cpf_hash: cpfHash(cpf), p_phone: phone, p_email: email, p_agent: agentId });
-    void reg;
+    const reg = await rpc<{ customer_id: string }>("wc_self_register_customer", { p_user_id: uid, p_full_name: name, p_cpf: cpf, p_cpf_hash: cpfHash(cpf), p_phone: phone, p_agent: agentId, p_email: email });
+    await db.from("customers").update({
+      income_source: fonte,
+      income_cnpj: cnpj || null,
+      income_company: f("income_company") || null,
+      employment_months: meses,
+      gross_income_cents: bruto,
+      income_updated_at: new Date().toISOString(),
+    }).eq("id", reg.customer_id);
     const next = `/cliente/escolher?valor=${principal}&prazo=${term}`;
     const supabase = await createClient();
     const { error: sErr } = await supabase.auth.signInWithPassword({ email, password });

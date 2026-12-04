@@ -10,7 +10,31 @@ import { isValidCPF, onlyDigits } from "@/lib/utils/mask";
 import { Check, Search, BadgeCheck } from "lucide-react";
 
 const EASE = [0.16, 1, 0.3, 1] as const;
-const STEPS = ["Crédito", "Seus dados", "Acesso"];
+const STEPS = ["Crédito", "Seus dados", "Renda", "Acesso"];
+
+/** Rótulos da fonte de renda; PJ vem primeiro porque é o foco do produto. */
+const FONTES = [
+  { v: "pj", label: "PJ · presto serviço por CNPJ" },
+  { v: "empresario", label: "Empresário · sou sócio de uma empresa" },
+  { v: "clt", label: "CLT · carteira assinada" },
+  { v: "autonomo", label: "Autônomo · sem vínculo" },
+  { v: "aposentado", label: "Aposentado ou pensionista" },
+  { v: "outro", label: "Outra fonte" },
+];
+const COM_CNPJ = ["pj", "empresario", "clt"];
+
+const soDigitos = (v: string) => v.replace(/[^0-9]/g, "");
+const mascaraCNPJ = (v: string) => soDigitos(v).slice(0, 14)
+  .replace(/^(\d{2})(\d)/, "$1.$2")
+  .replace(/^(\d{2})\.(\d{3})(\d)/, "$1.$2.$3")
+  .replace(/\.(\d{3})(\d)/, ".$1/$2")
+  .replace(/(\d{4})(\d)/, "$1-$2");
+/** Dinheiro digitado da direita para a esquerda, como em caixa eletrônico. */
+const mascaraBRL = (v: string) => {
+  const d = soDigitos(v).slice(0, 11);
+  if (!d) return "";
+  return (Number(d) / 100).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+};
 
 export function SignupWizard({ limits, rate, initialRef, agentFirstName, initialPrincipal, initialTerm }: { limits: PickerLimits; rate: string; initialRef: string; agentFirstName: string | null; initialPrincipal: number; initialTerm: number }) {
   const [step, setStep] = useState(0);
@@ -30,6 +54,19 @@ export function SignupWizard({ limits, rate, initialRef, agentFirstName, initial
   // campos controlados que precisam sobreviver à troca de passo
   const [vals, setVals] = useState({ cpf: "", full_name: "", phone: "", email: "" });
   const set = (k: keyof typeof vals) => (e: React.ChangeEvent<HTMLInputElement>) => setVals((v) => ({ ...v, [k]: e.target.value }));
+  // renda: o que a análise usa para definir valor e taxa
+  const [renda, setRenda] = useState({ fonte: "", cnpj: "", empresa: "", anos: "", meses: "", bruto: "" });
+  const setR = (k: keyof typeof renda) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
+    const raw = e.target.value;
+    const val = k === "cnpj" ? mascaraCNPJ(raw) : k === "bruto" ? mascaraBRL(raw) : raw;
+    setRenda((r) => ({ ...r, [k]: val }));
+  };
+  const precisaCnpj = COM_CNPJ.includes(renda.fonte);
+  const brutoCents = Number(soDigitos(renda.bruto)) || 0;
+  const totalMeses = (Number(renda.anos) || 0) * 12 + (Number(renda.meses) || 0);
+  const rendaOk = Boolean(renda.fonte) && brutoCents > 0 && totalMeses > 0
+    && (!precisaCnpj || soDigitos(renda.cnpj).length === 14);
+  const comprometido = brutoCents > 0 ? sim.regular_installment_cents / brutoCents : 0;
 
   function consult(raw: string) {
     const cpf = onlyDigits(raw);
@@ -49,7 +86,10 @@ export function SignupWizard({ limits, rate, initialRef, agentFirstName, initial
   }
   useEffect(() => { if (state?.error) window.scrollTo({ top: 0, behavior: "smooth" }); }, [state]);
 
-  const canNext = step === 0 ? true : step === 1 ? isValidCPF(vals.cpf) && vals.full_name.trim().length >= 5 && onlyDigits(vals.phone).length >= 10 && agent.ok !== false : true;
+  const canNext = step === 0 ? true
+    : step === 1 ? isValidCPF(vals.cpf) && vals.full_name.trim().length >= 5 && onlyDigits(vals.phone).length >= 10 && agent.ok !== false
+    : step === 2 ? rendaOk
+    : true;
 
   return (
     <form action={action} className="space-y-6">
@@ -58,7 +98,16 @@ export function SignupWizard({ limits, rate, initialRef, agentFirstName, initial
       <input type="hidden" name="term_months" value={term} />
       <input type="hidden" name="agent_code" value={agent.code} />
       {step !== 1 && (<><input type="hidden" name="cpf" value={vals.cpf} /><input type="hidden" name="full_name" value={vals.full_name} /><input type="hidden" name="phone" value={vals.phone} /></>)}
-      {step !== 2 && <input type="hidden" name="email" value={vals.email} />}
+      {step !== 3 && <input type="hidden" name="email" value={vals.email} />}
+      {step !== 2 && (
+        <>
+          <input type="hidden" name="income_source" value={renda.fonte} />
+          <input type="hidden" name="income_cnpj" value={renda.cnpj} />
+          <input type="hidden" name="income_company" value={renda.empresa} />
+        </>
+      )}
+      <input type="hidden" name="employment_months" value={totalMeses} />
+      <input type="hidden" name="gross_income_cents" value={brutoCents} />
 
       <ol className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.08em]">
         {STEPS.map((s, i) => (
@@ -109,6 +158,56 @@ export function SignupWizard({ limits, rate, initialRef, agentFirstName, initial
 
           {step === 2 && (
             <section className="card p-6 space-y-4">
+              <div>
+                <h1 className="text-2xl font-extrabold text-navy">Sua renda</h1>
+                <p className="text-muted text-sm mt-1">É com isso que definimos o valor e a taxa do seu crédito. Quanto mais exato, melhor a condição.</p>
+              </div>
+              <Field label="De onde vem sua renda">
+                <select className="input" name="income_source" required value={renda.fonte} onChange={setR("fonte")}>
+                  <option value="">Selecione</option>
+                  {FONTES.map((f) => <option key={f.v} value={f.v}>{f.label}</option>)}
+                </select>
+              </Field>
+              {renda.fonte && (
+                <motion.div initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.25, ease: EASE }} className="space-y-4">
+                  {precisaCnpj && (
+                    <div className="grid sm:grid-cols-2 gap-4">
+                      <Field label="CNPJ" hint={renda.fonte === "clt" ? "da empresa onde você trabalha" : "da sua empresa"}>
+                        <input className="input tabular-nums" name="income_cnpj" inputMode="numeric" placeholder="00.000.000/0000-00" required value={renda.cnpj} onChange={setR("cnpj")} />
+                      </Field>
+                      <Field label="Nome da empresa">
+                        <input className="input" name="income_company" value={renda.empresa} onChange={setR("empresa")} />
+                      </Field>
+                    </div>
+                  )}
+                  <div className="grid sm:grid-cols-2 gap-4">
+                    <Field label="Há quanto tempo" hint="tempo nessa fonte de renda">
+                      <div className="flex gap-2">
+                        <input className="input tabular-nums" inputMode="numeric" placeholder="anos" value={renda.anos} onChange={setR("anos")} aria-label="Anos" />
+                        <input className="input tabular-nums" inputMode="numeric" placeholder="meses" value={renda.meses} onChange={setR("meses")} aria-label="Meses" />
+                      </div>
+                    </Field>
+                    <Field label="Renda bruta mensal" hint="antes dos descontos">
+                      <div className="relative">
+                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-muted">R$</span>
+                        <input className="input pl-9 tabular-nums" inputMode="numeric" placeholder="0,00" required value={renda.bruto} onChange={setR("bruto")} />
+                      </div>
+                    </Field>
+                  </div>
+                  {brutoCents > 0 && (
+                    <p className="rounded-xl bg-bg p-3 text-xs text-muted">
+                      A prestação de <b className="text-navy">{formatBRL(sim.regular_installment_cents)}</b> fica em{" "}
+                      <b className={comprometido > 0.3 ? "text-danger" : "text-green"}>{Math.round(comprometido * 100)}%</b>{" "}
+                      da sua renda bruta.{comprometido > 0.3 && " Acima de 30% costuma apertar; dá para alongar o prazo na etapa anterior."}
+                    </p>
+                  )}
+                </motion.div>
+              )}
+            </section>
+          )}
+
+          {step === 3 && (
+            <section className="card p-6 space-y-4">
               <div><h1 className="text-2xl font-extrabold text-navy">Crie seu acesso</h1><p className="text-muted text-sm mt-1">Com ele você escolhe como receber, cadastra a chave Pix e acompanha tudo.</p></div>
               <div className="rounded-xl bg-bg p-4 text-sm grid sm:grid-cols-2 gap-2">
                 <div><span className="text-muted">Crédito:</span> <b className="text-navy">{formatBRL(principal)} em {term}x (prestação de {formatBRL(sim.regular_installment_cents)})</b></div>
@@ -126,7 +225,7 @@ export function SignupWizard({ limits, rate, initialRef, agentFirstName, initial
 
       <div className="flex items-center justify-between gap-3">
         <button type="button" className="btn-outline" onClick={() => setStep((s) => Math.max(0, s - 1))} disabled={step === 0 || pending}>Voltar</button>
-        {step < 2
+        {step < 3
           ? <button type="button" className="btn-green !px-6" disabled={!canNext} onClick={() => { if (step === 1 && agent.code && agent.ok === null) verifyAgent(agent.code); setStep(step + 1); }}>Continuar</button>
           : <button className="btn-green !px-6" disabled={pending}>{pending ? "Criando sua conta…" : "Concluir e escolher como pagar"}</button>}
       </div>

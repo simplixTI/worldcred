@@ -17,6 +17,7 @@ const PENDENCIAS = [
   { v: "telefone", label: "Sem telefone" },
   { v: "nome", label: "Sem nome completo" },
   { v: "endereco", label: "Sem endereço" },
+  { v: "renda", label: "Sem renda declarada" },
 ];
 
 export default async function Clientes({ searchParams }: { searchParams: Promise<SP> }) {
@@ -53,7 +54,7 @@ export default async function Clientes({ searchParams }: { searchParams: Promise
       />
 
       {/* O que falta correr atrás. Cada número é um filtro: clica e vê a lista. */}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
         <Kpi
           label="Cadastro completo"
           value={`${saude.pct_completo}%`}
@@ -63,6 +64,7 @@ export default async function Clientes({ searchParams }: { searchParams: Promise
         <Kpi label="Sem CPF" value={saude.sem_cpf} hint="não dá para validar a pessoa" href={qs({ pendencia: "cpf" })} />
         <Kpi label="Sem telefone" value={saude.sem_telefone} hint="a régua de WhatsApp não alcança" href={qs({ pendencia: "telefone" })} />
         <Kpi label="Sem endereço" value={saude.sem_endereco} hint="cobrança presencial sem referência" href={qs({ pendencia: "endereco" })} />
+        <Kpi label="Sem renda" value={saude.sem_renda} hint="não dá para dimensionar o crédito" href={qs({ pendencia: "renda" })} />
       </div>
 
       <form className="mt-5 flex flex-wrap items-center gap-2 text-sm">

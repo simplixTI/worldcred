@@ -1,6 +1,10 @@
 import "server-only";
 import { adminClient, rpc } from "@/lib/supabase/admin";
 import { cpfHash } from "./customers";
+import { isValidCNPJ } from "@/lib/utils/mask";
+import type { IncomeSource } from "./clients.types";
+
+export { INCOME_SOURCE, SOURCES_COM_CNPJ, type IncomeSource } from "./clients.types";
 
 /** Campos do cadastro que o admin mantém. O resto do cliente é consequência. */
 export interface ClientFields {
@@ -11,6 +15,11 @@ export interface ClientFields {
   email: string | null;
   address: string | null;
   document_rg: string | null;
+  income_source: IncomeSource | null;
+  income_cnpj: string | null;
+  income_company: string | null;
+  employment_months: number | null;
+  gross_income_cents: number | null;
 }
 
 export interface ClientRow extends ClientFields {
@@ -60,12 +69,13 @@ function faltas(c: ClientFields): string[] {
   if (!c.phone) f.push("telefone");
   if (!c.full_name || c.full_name === c.nickname) f.push("nome completo");
   if (!c.address) f.push("endereço");
+  if (!c.income_source || !c.gross_income_cents) f.push("renda");
   return f;
 }
 
 export interface ClientFilters {
   busca?: string;
-  pendencia?: "cpf" | "telefone" | "nome" | "endereco" | "qualquer";
+  pendencia?: "cpf" | "telefone" | "nome" | "endereco" | "renda" | "qualquer";
   situacao?: string;
   responsavel?: string;
 }
@@ -74,7 +84,7 @@ export interface ClientFilters {
 export async function listClients(f: ClientFilters = {}): Promise<ClientRow[]> {
   const db = adminClient();
   let q = db.from("customers")
-    .select("id, nickname, full_name, cpf, phone, email, address, document_rg, origin, user_id, created_at")
+    .select("id, nickname, full_name, cpf, phone, email, address, document_rg, origin, user_id, created_at, income_source, income_cnpj, income_company, employment_months, gross_income_cents")
     .order("nickname", { nullsFirst: false });
   if (f.busca) {
     const t = f.busca.trim();
@@ -121,7 +131,7 @@ export async function listClients(f: ClientFilters = {}): Promise<ClientRow[]> {
   if (f.responsavel) rows = rows.filter((r) => r.responsaveis.includes(f.responsavel!));
   if (f.pendencia) {
     const alvo: Record<string, string> = {
-      cpf: "CPF", telefone: "telefone", nome: "nome completo", endereco: "endereço",
+      cpf: "CPF", telefone: "telefone", nome: "nome completo", endereco: "endereço", renda: "renda",
     };
     const campo = alvo[f.pendencia];
     rows = rows.filter((r) => (campo ? r.faltando.includes(campo) : r.faltando.length > 0));
@@ -174,6 +184,14 @@ export async function saveClient(input: SaveClientInput, actor: string): Promise
     }
   }
 
+  const cnpj = digits(input.income_cnpj) || null;
+  if (cnpj && !isValidCNPJ(cnpj)) throw new Error("CNPJ inválido: confira os dígitos.");
+  const meses = input.employment_months ?? null;
+  if (meses !== null && (meses < 0 || meses > 960)) throw new Error("Tempo de trabalho fora do razoável.");
+  const renda = input.gross_income_cents ?? null;
+  if (renda !== null && renda < 0) throw new Error("A renda não pode ser negativa.");
+
+  const temRenda = Boolean(input.income_source || cnpj || meses !== null || renda !== null);
   const campos = {
     nickname: input.nickname?.trim() || null,
     full_name: nome,
@@ -183,6 +201,13 @@ export async function saveClient(input: SaveClientInput, actor: string): Promise
     email: input.email?.trim() || null,
     address: input.address?.trim() || null,
     document_rg: input.document_rg?.trim() || null,
+    income_source: input.income_source || null,
+    income_cnpj: cnpj,
+    income_company: input.income_company?.trim() || null,
+    employment_months: meses,
+    gross_income_cents: renda,
+    // a data só avança quando a renda é informada: renda velha não decide crédito novo
+    ...(temRenda ? { income_updated_at: new Date().toISOString() } : {}),
     updated_at: new Date().toISOString(),
   };
 
@@ -225,6 +250,7 @@ export async function clientsHealth() {
     sem_telefone: conta("telefone"),
     sem_nome: conta("nome completo"),
     sem_endereco: conta("endereço"),
+    sem_renda: conta("renda"),
     pct_completo: Math.round((rows.filter((r) => r.faltando.length === 0).length / total) * 100),
   };
 }

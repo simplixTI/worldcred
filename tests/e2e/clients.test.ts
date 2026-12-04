@@ -94,6 +94,39 @@ describeIf("cadastro de clientes no admin", () => {
     await expect(svc.saveClient({ id, full_name: `Cliente Mesmo CPF ${suffix}`, cpf }, ADMIN)).resolves.toBe(id);
   });
 
+  it("valida o CNPJ da fonte pagadora e guarda a renda", async () => {
+    const { isValidCNPJ } = await import("@/lib/utils/mask");
+    expect(isValidCNPJ("11.222.333/0001-81")).toBe(true);
+    expect(isValidCNPJ("11.222.333/0001-80")).toBe(false);
+    expect(isValidCNPJ("11111111111111")).toBe(false);
+
+    await expect(svc.saveClient({ id, full_name: `X ${suffix}`, income_cnpj: "11.222.333/0001-80" }, ADMIN))
+      .rejects.toThrow(/CNPJ inválido/);
+    await expect(svc.saveClient({ id, full_name: `X ${suffix}`, employment_months: 2000 }, ADMIN))
+      .rejects.toThrow(/fora do razoável/);
+
+    await svc.saveClient({
+      id, full_name: `Cliente Renda ${suffix}`, cpf,
+      income_source: "pj", income_cnpj: "11.222.333/0001-81", income_company: "Empresa Teste ME",
+      employment_months: 30, gross_income_cents: 850000,
+    }, ADMIN);
+    const { data } = await db.from("customers")
+      .select("income_source, income_cnpj, income_company, employment_months, gross_income_cents, income_updated_at")
+      .eq("id", id).single();
+    expect(data!.income_source).toBe("pj");
+    expect(data!.income_cnpj).toBe("11222333000181"); // só dígitos
+    expect(data!.gross_income_cents).toBe(850000);
+    expect(data!.employment_months).toBe(30);
+    expect(data!.income_updated_at).toBeTruthy();
+  });
+
+  it("conta quem está sem renda declarada", async () => {
+    const saude = await svc.clientsHealth();
+    expect(saude.sem_renda).toBeGreaterThan(0); // a carteira importada não tem renda
+    const semRenda = await svc.listClients({ pendencia: "renda" });
+    expect(semRenda.some((r) => r.id === id)).toBe(false); // este já declarou
+  });
+
   it("lista o cliente com o que falta no cadastro", async () => {
     const rows = await svc.listClients({ busca: suffix });
     const meu = rows.find((r) => r.id === id);

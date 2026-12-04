@@ -75,3 +75,22 @@ export function redact<T>(value: T): T {
   };
   return walk(value) as T;
 }
+
+/** Valida CNPJ pelos dois dígitos verificadores. */
+export function isValidCNPJ(input: string): boolean {
+  const c = onlyDigits(input);
+  if (c.length !== 14 || /^(\d)\1{13}$/.test(c)) return false;
+  const dv = (len: number) => {
+    const pesos = len === 12 ? [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2] : [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
+    let soma = 0;
+    for (let i = 0; i < len; i++) soma += Number(c[i]) * pesos[i];
+    const r = soma % 11;
+    return r < 2 ? 0 : 11 - r;
+  };
+  return dv(12) === Number(c[12]) && dv(13) === Number(c[13]);
+}
+
+export function formatCNPJ(cnpj: string): string {
+  const c = onlyDigits(cnpj);
+  return c.length === 14 ? c.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, "$1.$2.$3/$4-$5") : cnpj;
+}
