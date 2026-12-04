@@ -4,6 +4,8 @@ import type { Metadata } from "next";
 import { createClient } from "@/lib/supabase/server";
 import { getSession, homeFor } from "@/lib/auth";
 import { Simulator } from "@/components/landing/simulator";
+import { LeadForm } from "@/components/landing/lead-form";
+import { CreditoProvider } from "@/components/landing/credito-context";
 import { Stagger, Item } from "@/components/motion";
 import { getCardSettings } from "@/lib/services/card";
 import { getLoanSettings } from "@/lib/services/loan";
@@ -15,7 +17,7 @@ export const metadata: Metadata = {
   description: "Crédito para empresas: simule, aceite pelo celular e receba via Pix. Parcelas fixas pela Tabela Price, CET transparente e portal para acompanhar tudo.",
 };
 
-export default async function Landing({ searchParams }: { searchParams: Promise<{ ref?: string }> }) {
+export default async function Landing({ searchParams }: { searchParams: Promise<{ ref?: string; valor?: string; prazo?: string }> }) {
   const sp = await searchParams;
   const supabase = await createClient();
   const [session, loan, cardCfg, agent] = await Promise.all([
@@ -27,7 +29,13 @@ export default async function Landing({ searchParams }: { searchParams: Promise<
   const cardLive = !!cardCfg?.live;
   const fmtK = (c: number) => `R$ ${Math.round(c / 100).toLocaleString("pt-BR")}`;
 
+  const valorInicial = Number(sp.valor) || 200000;
+  const prazoInicial = Number(sp.prazo) || 10;
+
   return (
+    // O provedor envolve a página inteira: o simulador do topo e o formulário de
+    // contato lá embaixo precisam do mesmo valor e prazo.
+    <CreditoProvider limits={loan} initialPrincipal={valorInicial} initialTerm={prazoInicial}>
     <div className="min-h-dvh bg-bg">
       <header className="absolute inset-x-0 top-0 z-20">
         <div className="mx-auto max-w-6xl px-4 h-16 flex items-center justify-between">
@@ -124,6 +132,33 @@ export default async function Landing({ searchParams }: { searchParams: Promise<
         </div>
       </section>
 
+      <section id="falar" className="bg-bg">
+        <div className="mx-auto grid max-w-6xl gap-8 px-4 py-16 md:grid-cols-[1fr_minmax(0,560px)] md:py-24">
+          <div className="self-center">
+            <h2 className="max-w-md text-3xl font-extrabold text-navy md:text-4xl">
+              Prefere falar com alguém antes?
+            </h2>
+            <p className="mt-3 max-w-md text-lg text-muted">
+              Deixe seu contato que um consultor liga para você. A gente entende seu caso e monta a
+              condição junto com você — sem criar conta agora.
+            </p>
+            <ul className="mt-6 space-y-2 text-sm text-ink">
+              {[
+                "Ligação de um consultor, não robô",
+                "Condição montada para o seu caso",
+                "Se preferir, você mesmo se cadastra e resolve em três minutos",
+              ].map((t) => (
+                <li key={t} className="flex items-center gap-2">
+                  <BadgeCheck size={16} className="text-green" />
+                  {t}
+                </li>
+              ))}
+            </ul>
+          </div>
+          <LeadForm refSlug={sp.ref ?? ""} />
+        </div>
+      </section>
+
       <section id="perguntas" className="mx-auto max-w-3xl px-4 pb-20">
         <h2 className="text-2xl md:text-3xl font-extrabold text-navy mb-6">Perguntas frequentes</h2>
         <div className="space-y-3">
@@ -147,5 +182,6 @@ export default async function Landing({ searchParams }: { searchParams: Promise<
         </div>
       </footer>
     </div>
+    </CreditoProvider>
   );
 }
