@@ -37,10 +37,19 @@ await context.addCookies(cookies);
 
 // 1280 = notebook do gestor, 1920 = a TV da sala
 const TAMANHOS = [{ w: 1280, h: 900 }, { w: 1920, h: 1080 }];
+// a ficha do contrato entra pelo pior caso: o maior atraso da carteira
+const pior = await (async () => {
+  const r = await fetch(`${env.NEXT_PUBLIC_SUPABASE_URL}/rest/v1/portfolio_overview`
+    + "?select=id&order=atraso_cents.desc&limit=1",
+    { headers: { apikey: env.SUPABASE_SERVICE_ROLE_KEY, Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}` } });
+  return (await r.json())[0]?.id;
+})();
+
 const PAGINAS = [
   { nome: "painel", path: "/admin" },
   { nome: "carteira", path: "/admin/carteira" },
   { nome: "carteira-atrasado", path: "/admin/carteira?situacao=atrasado" },
+  ...(pior ? [{ nome: "contrato", path: `/admin/carteira/${pior}` }] : []),
 ];
 
 const page = await context.newPage();

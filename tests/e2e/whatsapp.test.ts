@@ -13,14 +13,31 @@ describeIf("régua de WhatsApp com QR do Pix", () => {
 
   beforeAll(async () => {
     process.env.WA_PROVIDER = "mock"; process.env.SMS_PROVIDER = "mock"; process.env.PIX_PROVIDER = "mock";
-    const { data: c } = await db.from("contracts").select("id").eq("status", "active").limit(1).single();
-    contractId = c!.id;
+    // Fixture própria: pegar "um contrato ativo qualquer" caía na carteira real
+    // importada, cujos clientes muitas vezes não têm telefone, e o envio falhava.
+    // O número não pode terminar em 0000, que é a falha proposital do simulado.
+    const suffix = Date.now().toString(36);
+    const { data: lender } = await db.from("lenders").select("id").eq("active", true).limit(1).single();
+    const { data: cu, error: ce } = await db.from("customers").insert({
+      full_name: `Zap E2E ${suffix}`, phone: "+5511988881234",
+      email: `zap${suffix}@worldcred.demo`, origin: "sistema",
+    }).select("id").single();
+    if (ce) throw new Error(ce.message);
+    const { data: ct, error: te } = await db.from("contracts").insert({
+      number: `ZAP-${suffix}`, customer_id: cu.id, lender_id: lender!.id, status: "active",
+      kind: "parcela", origin: "sistema", conditions: { teste: "whatsapp" },
+      principal_cents: 100000, net_cents: 100000, total_cents: 120000, term_months: 10,
+      monthly_rate: 0.08, annual_rate: 1.5182, cet_monthly: 0.08, cet_annual: 1.5182,
+      accepted_at: new Date().toISOString(), activated_at: new Date().toISOString(),
+    }).select("id").single();
+    if (te) throw new Error(te.message);
+    contractId = ct.id;
   });
 
   async function newInstallment(dueOffsetDays: number) {
-    const { data: max } = await db.from("installments").select("number").eq("contract_id", contractId).order("number", { ascending: false }).limit(1).single();
+    const { data: max } = await db.from("installments").select("number").eq("contract_id", contractId).order("number", { ascending: false }).limit(1).maybeSingle();
     const due = new Date(Date.now() + dueOffsetDays * 86400_000).toISOString().slice(0, 10);
-    const { data, error } = await db.from("installments").insert({ contract_id: contractId, number: max!.number + 1, due_date: due, amount_cents: 1234, principal_cents: 1234, interest_cents: 0, status: "open" }).select("id, number").single();
+    const { data, error } = await db.from("installments").insert({ contract_id: contractId, number: (max?.number ?? 0) + 1, due_date: due, amount_cents: 1234, principal_cents: 1234, interest_cents: 0, status: "open" }).select("id, number").single();
     if (error) throw new Error(error.message);
     return data;
   }

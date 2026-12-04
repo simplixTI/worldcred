@@ -3,7 +3,6 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { assertRole } from "@/lib/auth";
 import { registerCustomer, inviteCustomer } from "@/lib/services/customers";
-import { createAndSendProposal } from "@/lib/services/proposals";
 import { rpc } from "@/lib/supabase/admin";
 import { lookupCpf, type CpfLookupResult } from "@/lib/services/cpf-lookup";
 import { isValidCPF } from "@/lib/utils/mask";
@@ -35,16 +34,6 @@ export async function inviteAction(customerId: string): Promise<ActionState> {
     revalidatePath(`/agente/clientes/${customerId}`);
     return { ok: r.sms.ok ? "Convite enviado por SMS." : `Convite gerado, mas o SMS falhou (${r.sms.error}). Link: ${r.inviteUrl}` };
   } catch (e) { return { error: (e as Error).message }; }
-}
-
-export async function sendProposalAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
-  const s = await assertRole(["agent"], { mfa: false });
-  let id: string;
-  try {
-    const r = await createAndSendProposal(s.userId, String(formData.get("customer_id")), String(formData.get("product_version_id")), Number(formData.get("term_months")));
-    id = r.proposalId;
-  } catch (e) { return { error: (e as Error).message }; }
-  redirect(`/agente/propostas/${id}`);
 }
 
 export async function agentCaseAction(caseId: string, action: "take" | "resolve" | "pause" | "resume", note?: string): Promise<ActionState> {

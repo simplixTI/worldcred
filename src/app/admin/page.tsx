@@ -7,7 +7,7 @@ import { todaySP, formatDateBR, daysOverdue } from "@/lib/finance/dates";
 import { addDays, format, startOfMonth } from "date-fns";
 import { FileCheck2, Banknote, Inbox, Scale, AlertTriangle, ArrowRight } from "lucide-react";
 
-type Filters = { de?: string; ate?: string; produto?: string; agente?: string; lista?: string };
+type Filters = { de?: string; ate?: string; agente?: string; lista?: string };
 
 export default async function AdminDashboard({ searchParams }: { searchParams: Promise<Filters> }) {
   const sp = await searchParams;
@@ -15,9 +15,8 @@ export default async function AdminDashboard({ searchParams }: { searchParams: P
   const from = sp.de || format(startOfMonth(new Date(today + "T12:00:00")), "yyyy-MM-dd");
   const to = sp.ate || today;
   const db = adminClient();
-  const [m, { data: products }, { data: agents }, pend] = await Promise.all([
-    rpc<Record<string, number | string>>("wc_dashboard", { p_from: from, p_to: to, p_product: sp.produto || null, p_agent: sp.agente || null }),
-    db.from("products").select("id, name").order("principal_cents"),
+  const [m, { data: agents }, pend] = await Promise.all([
+    rpc<Record<string, number | string>>("wc_dashboard", { p_from: from, p_to: to, p_product: null, p_agent: sp.agente || null }),
     db.from("profiles").select("id, full_name").eq("role", "agent").order("full_name"),
     Promise.all([
       db.from("proposals").select("id", { count: "exact", head: true }).eq("status", "accepted"),
@@ -51,7 +50,6 @@ export default async function AdminDashboard({ searchParams }: { searchParams: P
         <form className="flex flex-wrap items-end gap-2 text-sm">
           <label className="flex items-center gap-1.5 rounded-xl border border-line bg-surface px-2.5 py-1.5"><span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">De</span><input type="date" name="de" defaultValue={from} className="bg-transparent outline-none text-sm" /></label>
           <label className="flex items-center gap-1.5 rounded-xl border border-line bg-surface px-2.5 py-1.5"><span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">Até</span><input type="date" name="ate" defaultValue={to} className="bg-transparent outline-none text-sm" /></label>
-          <select name="produto" defaultValue={sp.produto ?? ""} className="rounded-xl border border-line bg-surface px-2.5 py-2 text-sm"><option value="">Todos os produtos</option>{products?.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
           <select name="agente" defaultValue={sp.agente ?? ""} className="rounded-xl border border-line bg-surface px-2.5 py-2 text-sm"><option value="">Todos os agentes</option>{agents?.map((a) => <option key={a.id} value={a.id}>{a.full_name}</option>)}</select>
           <button className="btn-primary !py-2">Aplicar</button>
         </form>
@@ -107,7 +105,7 @@ export default async function AdminDashboard({ searchParams }: { searchParams: P
 
       {list && (
         <section className="mt-6">
-          <div className="flex items-center justify-between mb-2"><h2 className="font-bold text-navy text-lg">{list.title}</h2><Link href={`/admin?${new URLSearchParams({ de: from, ate: to, produto: sp.produto ?? "", agente: sp.agente ?? "" })}`} className="btn-outline !py-1.5 !px-3 text-xs">Fechar lista</Link></div>
+          <div className="flex items-center justify-between mb-2"><h2 className="font-bold text-navy text-lg">{list.title}</h2><Link href={`/admin?${new URLSearchParams({ de: from, ate: to, agente: sp.agente ?? "" })}`} className="btn-outline !py-1.5 !px-3 text-xs">Fechar lista</Link></div>
           {!list.rows.length ? <Empty>Sem itens nesta faixa.</Empty> : (
             <div className="card overflow-x-auto"><table className="table"><thead><tr>{list.cols.map((c) => <th key={c}>{c}</th>)}</tr></thead><tbody>{list.rows.map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j}>{c}</td>)}</tr>)}</tbody></table></div>
           )}
@@ -120,12 +118,12 @@ export default async function AdminDashboard({ searchParams }: { searchParams: P
 async function listFor(kind: string, from: string, to: string, sp: Filters, today: string) {
   const db = adminClient();
   if (kind === "desembolsado") {
-    const { data } = await db.from("disbursements").select("amount_cents, confirmed_at, reference, contracts!inner(number, agent_id, product_version_id, customers(full_name), product_versions(product_id))").eq("status", "confirmed").gte("confirmed_at", `${from}T00:00:00-03:00`).lte("confirmed_at", `${to}T23:59:59-03:00`);
+    const { data } = await db.from("disbursements").select("amount_cents, confirmed_at, reference, contracts!inner(number, agent_id, customers(full_name))").eq("status", "confirmed").gte("confirmed_at", `${from}T00:00:00-03:00`).lte("confirmed_at", `${to}T23:59:59-03:00`);
     const rows = (data ?? []).filter((d) => filt(d.contracts as never, sp)).map((d) => { const c = d.contracts as unknown as { number: string; customers: { full_name: string } }; return [formatDateBR(d.confirmed_at), c.number, c.customers.full_name, <Money key="m" cents={d.amount_cents} />, d.reference]; });
     return { title: "Desembolsos confirmados no período", cols: ["Data", "Contrato", "Cliente", "Valor", "Referência"], rows };
   }
   if (kind === "recebido") {
-    const { data } = await db.from("payments").select("applied_cents, amount_cents, paid_at, kind, created_by, installments!inner(number, contracts!inner(number, agent_id, customers(full_name), product_versions(product_id)))").eq("status", "applied").gte("paid_at", `${from}T00:00:00-03:00`).lte("paid_at", `${to}T23:59:59-03:00`);
+    const { data } = await db.from("payments").select("applied_cents, amount_cents, paid_at, kind, created_by, installments!inner(number, contracts!inner(number, agent_id, customers(full_name)))").eq("status", "applied").gte("paid_at", `${from}T00:00:00-03:00`).lte("paid_at", `${to}T23:59:59-03:00`);
     const rows = (data ?? []).filter((p) => filt((p.installments as unknown as { contracts: never }).contracts, sp)).map((p) => { const i = p.installments as unknown as { number: number; contracts: { number: string; customers: { full_name: string } } }; return [formatDateBR(p.paid_at), i.contracts.number, i.contracts.customers.full_name, `${i.number}ª`, <Money key="m" cents={p.applied_cents} />, p.created_by ? "manual" : "automática"]; });
     return { title: "Recebimentos no período", cols: ["Data", "Contrato", "Cliente", "Parcela", "Aplicado", "Baixa"], rows };
   }
@@ -135,15 +133,13 @@ async function listFor(kind: string, from: string, to: string, sp: Filters, toda
     d7: [today, format(addDays(t, 6), "yyyy-MM-dd"), "A receber em 7 dias"], d15: [today, format(addDays(t, 14), "yyyy-MM-dd"), "A receber em 15 dias"], d30: [today, format(addDays(t, 29), "yyyy-MM-dd"), "A receber em 30 dias"],
   };
   const r = ranges[kind]; if (!r) return null;
-  let qb = db.from("installments").select("id, number, due_date, amount_cents, paid_cents, status, contracts!inner(number, agent_id, customers(full_name), product_versions(product_id))").in("status", ["open", "partial"]).order("due_date");
+  let qb = db.from("installments").select("id, number, due_date, amount_cents, paid_cents, status, contracts!inner(number, agent_id, customers(full_name))").in("status", ["open", "partial"]).order("due_date");
   if (r[0]) qb = qb.gte("due_date", r[0]); if (r[1]) qb = qb.lte("due_date", r[1]);
   const { data } = await qb;
   const rows = (data ?? []).filter((i) => filt(i.contracts as never, sp)).map((i) => { const c = i.contracts as unknown as { number: string; customers: { full_name: string } }; const d = daysOverdue(i.due_date); return [formatDateBR(i.due_date), c.number, c.customers.full_name, `${i.number}ª`, <Money key="m" cents={Number(i.amount_cents) - Number(i.paid_cents)} />, d > 0 ? `${d} dias` : "—", <StatusBadge key="s" status={i.status} />]; });
   return { title: r[2], cols: ["Vencimento", "Contrato", "Cliente", "Parcela", "Saldo", "Atraso", "Status"], rows };
 }
 
-function filt(c: { agent_id: string; product_versions: { product_id: string } }, sp: Filters) {
-  if (sp.agente && c.agent_id !== sp.agente) return false;
-  if (sp.produto && c.product_versions?.product_id !== sp.produto) return false;
-  return true;
+function filt(c: { agent_id: string }, sp: Filters) {
+  return !sp.agente || c.agent_id === sp.agente;
 }

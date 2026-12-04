@@ -8,7 +8,7 @@ export default async function PropostasPage() {
   const { data } = await db.from("proposals").select("id, number, status, principal_cents, term_months, created_at, customers(full_name)").order("created_at", { ascending: false }).limit(100);
   return (
     <>
-      <PageTitle title="Minhas propostas" action={<Link href="/agente/propostas/nova" className="btn-green">Nova proposta</Link>} />
+      <PageTitle title="Minhas propostas" subtitle="Propostas dos clientes que você indicou. Quem monta o crédito é o próprio cliente, no portal dele." />
       {!data?.length ? <Empty>Você ainda não enviou propostas.</Empty> : (
         <div className="card overflow-x-auto"><table className="table"><thead><tr><th>Nº</th><th>Cliente</th><th>Valor</th><th>Prazo</th><th>Status</th><th>Criada</th></tr></thead>
           <tbody>{data.map((p) => (

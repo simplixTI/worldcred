@@ -20,6 +20,8 @@ describeIf("fluxo ponta a ponta (sandbox)", () => {
   const db = createClient(url, service ?? anon, { auth: { persistSession: false } });
   const suffix = Date.now().toString().slice(-6);
   let customerId: string, clientUserId: string, proposalId: string, contractId: string, disbursementId: string, installmentId: string, chargeRef: string;
+  // cronograma esperado da proposta, para as asserções não dependerem de uma taxa fixa
+  let esperado: import("@/lib/finance/price").ScheduleSnapshot;
   let mock: typeof import("@/lib/pix/mock").MockPixProvider.prototype;
   let processPixWebhook: typeof import("@/lib/services/webhook").processPixWebhook;
 
@@ -45,16 +47,19 @@ describeIf("fluxo ponta a ponta (sandbox)", () => {
     expect(v.valid).toBe(true);
   });
 
-  it("agente simula e envia proposta R$ 2.000 em 10x (parcela R$ 398,50)", async () => {
-    const { createAndSendProposal, activeProductVersions } = await import("@/lib/services/proposals");
-    const pv = (await activeProductVersions()).find((v) => v.products.principal_cents === 200000)!;
-    const r = await createAndSendProposal(AGENT1, customerId, pv.id, 10);
+  it("proposta de R$ 2.000 em 10x sai com a taxa configurada e a Price do sistema", async () => {
+    const { createFlexibleProposal, getLoanSettings } = await import("@/lib/services/loan");
+    const { buildSchedule } = await import("@/lib/finance/price");
+    const r = await createFlexibleProposal(AGENT1, customerId, 200000, 10);
     proposalId = r.proposalId;
-    expect(r.smsOk).toBe(false); // telefone termina em 0000
-    const { data: p } = await db.from("proposals").select("schedule_snapshot, status").eq("id", proposalId).single();
+    const { data: p } = await db.from("proposals").select("schedule_snapshot, status, monthly_rate").eq("id", proposalId).single();
     expect(p!.status).toBe("sent");
-    expect(p!.schedule_snapshot.regular_installment_cents).toBe(39850);
-    expect(p!.schedule_snapshot.last_installment_cents).toBe(39858);
+    // confere o encanamento, não a aritmética: o cálculo tem teste próprio em price.test.ts
+    const cfg = await getLoanSettings();
+    esperado = buildSchedule({ principalCents: 200000, monthlyRate: cfg.monthly_rate, termMonths: 10 });
+    expect(Number(p!.monthly_rate)).toBe(Number(cfg.monthly_rate));
+    expect(p!.schedule_snapshot.regular_installment_cents).toBe(esperado.regular_installment_cents);
+    expect(p!.schedule_snapshot.last_installment_cents).toBe(esperado.last_installment_cents);
   });
 
   it("outro agente não enxerga a proposta (RLS entre carteiras)", async () => {
@@ -101,9 +106,10 @@ describeIf("fluxo ponta a ponta (sandbox)", () => {
     expect(c!.status).toBe("active");
     const { data: inst } = await db.from("installments").select("id, number, amount_cents, due_date").eq("contract_id", contractId).order("number");
     expect(inst!.length).toBe(10);
-    expect(inst![9].amount_cents).toBe(39858);
+    expect(inst![9].amount_cents).toBe(esperado.last_installment_cents);
     installmentId = inst![0].id;
-  });
+    // o próprio teste dorme 5,2s esperando o provedor; o limite padrão do vitest é 5s
+  }, 20000);
 
   it("cobrança Pix: uma utilizável por vez; QR expirado é substituído com histórico", async () => {
     const { getOrCreateCharge } = await import("@/lib/services/charges");
@@ -148,7 +154,7 @@ describeIf("fluxo ponta a ponta (sandbox)", () => {
   it("baixa do saldo por webhook, webhook duplicado ignorado, lembretes cancelados, painel atualizado", async () => {
     const { getOrCreateCharge } = await import("@/lib/services/charges");
     const c3 = await getOrCreateCharge(installmentId);
-    expect(c3.amount_cents).toBe(29850);
+    expect(c3.amount_cents).toBe(esperado.regular_installment_cents - 10000); // novo QR cobra só o que falta
     const e = await mock.simulatePayment(c3.reference);
     const out = await processPixWebhook(e.raw, { "x-wc-signature": e.signature });
     expect(out.body.outcome).toBe("applied");
@@ -161,12 +167,18 @@ describeIf("fluxo ponta a ponta (sandbox)", () => {
     const dup2 = await processPixWebhook(e2.raw, { "x-wc-signature": e2.signature });
     expect(dup2.body.outcome).toBe("duplicate_event");
     const { data: i } = await db.from("installments").select("status, paid_cents").eq("id", installmentId).single();
-    expect(i!.status).toBe("paid"); expect(i!.paid_cents).toBe(39850);
-    const { data: q } = await db.from("message_queue").select("status").eq("installment_id", installmentId);
-    expect(q!.every((m) => m.status === "cancelled")).toBe(true);
+    expect(i!.status).toBe("paid"); expect(i!.paid_cents).toBe(esperado.regular_installment_cents);
+    const { data: q } = await db.from("message_queue").select("status, stage").eq("installment_id", installmentId);
+    // A régua de cobrança tem de parar: nenhum lembrete pendente. "failed" já é
+    // terminal e não é reenviado. A mensagem de PAGO fica na fila de propósito —
+    // é a confirmação para o cliente, não cobrança.
+    const lembretes = q!.filter((m) => m.stage !== "PAGO");
+    expect(lembretes.some((m) => ["queued", "sending"].includes(m.status))).toBe(false);
+    expect(lembretes.some((m) => m.status === "cancelled")).toBe(true);
+    expect(q!.some((m) => m.stage === "PAGO")).toBe(true);
     const { rpc } = await import("@/lib/supabase/admin");
     const dash = await rpc<Record<string, number>>("wc_dashboard", { p_from: new Date().toISOString().slice(0, 10), p_to: new Date().toISOString().slice(0, 10), p_product: null, p_agent: AGENT1 });
-    expect(Number(dash.received_cents)).toBeGreaterThanOrEqual(39850);
+    expect(Number(dash.received_cents)).toBeGreaterThanOrEqual(esperado.regular_installment_cents);
     expect(Number(dash.disbursed_cents)).toBeGreaterThanOrEqual(200000);
   });
 });
@@ -185,13 +197,12 @@ describeIf("cadastro próprio do cliente com ID do agente", () => {
     const reg = await rpc<{ customer_id: string }>("wc_self_register_customer", { p_user_id: u.user!.id, p_full_name: `Self ${suffix}`, p_cpf: cpf, p_cpf_hash: cpfHash(cpf), p_phone: "+5511977770009", p_email: `self${suffix}@worldcred.demo`, p_agent: (agent as { id: string }).id });
     const { data: link } = await db.from("agent_customers").select("agent_id").eq("customer_id", reg.customer_id).single();
     expect(link!.agent_id).toBe(AGENT1);
-    const { createAndSendProposal, activeProductVersions } = await import("@/lib/services/proposals");
-    const pv = (await activeProductVersions()).find((v) => v.products.principal_cents === 100000)!;
-    const p = await createAndSendProposal((agent as { id: string }).id, reg.customer_id, pv.id, 3, { skipSms: true });
+    const { createFlexibleProposal } = await import("@/lib/services/loan");
+    const p = await createFlexibleProposal((agent as { id: string }).id, reg.customer_id, 100000, 4);
     const { data: prop } = await db.from("proposals").select("status, agent_id").eq("id", p.proposalId).single();
     expect(prop!.status).toBe("sent"); expect(prop!.agent_id).toBe(AGENT1);
     // sem indicação também funciona
-    const p2 = await createAndSendProposal(null, reg.customer_id, pv.id, 6, { skipSms: true });
+    const p2 = await createFlexibleProposal(null, reg.customer_id, 100000, 6);
     const { data: prop2 } = await db.from("proposals").select("agent_id").eq("id", p2.proposalId).single();
     expect(prop2!.agent_id).toBeNull();
   });

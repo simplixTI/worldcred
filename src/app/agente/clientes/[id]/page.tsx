@@ -16,7 +16,7 @@ export default async function ClienteDetalhe({ params }: { params: Promise<{ id:
   return (
     <>
       <PageTitle title={c.full_name} subtitle={`CPF ${maskCPF(c.cpf)} · ${maskPhone(c.phone)}`}
-        action={<Link href={`/agente/propostas/nova?cliente=${c.id}`} className="btn-green">Nova proposta</Link>} />
+      />
       <div className="grid gap-4 md:grid-cols-3">
         <div className="card p-4 space-y-2 text-sm">
           <div className="font-semibold text-navy">Acesso ao portal</div>

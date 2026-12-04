@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { adminClient } from "@/lib/supabase/admin";
 import { PageTitle, Kpi, StatusBadge, Alert, Money } from "@/components/ui";
-import { TONE, type Situacao } from "@/components/portfolio";
+import { TONE, type Situacao } from "@/components/portfolio-tone";
 import { PageEnter } from "@/components/motion";
 import { KIND_LABEL, KIND_HINT, type ContractKind } from "@/lib/services/portfolio";
 import { formatBRL } from "@/lib/finance/money";

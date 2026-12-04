@@ -64,24 +64,6 @@ export const createAgent = wrap(async (fullName: string, email: string, password
   return "Usuário criado.";
 }, ["/admin/agentes"]);
 
-export const saveProductVersion = wrap(async (input: { productId?: string; name: string; principalCents: number; monthlyRate: string; allowedTerms: number[]; feeCents: number; validFrom: string; active: boolean }) => {
-  const s = await admin();
-  const db = adminClient();
-  let productId = input.productId;
-  if (!productId) {
-    const { data, error } = await db.from("products").insert({ name: input.name, principal_cents: input.principalCents, active: input.active }).select("id").single();
-    if (error) throw new Error(error.message); productId = data.id;
-  } else {
-    const { error } = await db.from("products").update({ name: input.name, active: input.active }).eq("id", productId);
-    if (error) throw new Error(error.message);
-  }
-  const { data: last } = await db.from("product_versions").select("version").eq("product_id", productId).order("version", { ascending: false }).limit(1).maybeSingle();
-  const { error } = await db.from("product_versions").insert({ product_id: productId, version: (last?.version ?? 0) + 1, monthly_rate: input.monthlyRate, allowed_terms: input.allowedTerms, fee_cents: input.feeCents, valid_from: input.validFrom, created_by: s.userId });
-  if (error) throw new Error(error.message);
-  await db.rpc("wc_audit", { p_action: "product.version", p_entity: "products", p_entity_id: productId, p_after: input as unknown as Record<string, unknown> }).then(() => {});
-  return "Nova versão publicada. Propostas já enviadas e contratos mantêm as condições anteriores.";
-}, ["/admin/produtos"]);
-
 // ---------- Simulador sandbox ----------
 async function postWebhook(raw: string, signature: string) {
   const out = await processPixWebhook(raw, { "x-wc-signature": signature });
