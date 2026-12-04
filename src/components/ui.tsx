@@ -53,6 +53,10 @@ const STATUS_LABEL: Record<string, { label: string; cls: string }> = {
   validated: { label: "Validada", cls: "bg-green-soft text-green" },
   superseded: { label: "Substituída", cls: "bg-bg text-muted" },
   applied: { label: "Aplicado", cls: "bg-green-soft text-green" },
+  parcela: { label: "Prestações", cls: "bg-navy/10 text-navy" },
+  juros: { label: "Rolagem de juros", cls: "bg-warn-soft text-warn" },
+  acordo: { label: "Acordo", cls: "bg-navy/10 text-navy" },
+  reativacao: { label: "Reativação", cls: "bg-navy/10 text-navy" },
   reconciliation: { label: "Em conciliação", cls: "bg-warn-soft text-warn" },
   reversed: { label: "Estornado", cls: "bg-danger-soft text-danger" },
 };

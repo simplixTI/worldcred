@@ -7,7 +7,18 @@ import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 const [ref, ...flags] = process.argv.slice(2);
-const token = process.env.SUPABASE_ACCESS_TOKEN;
+
+/** Lê uma chave do .env.local sem depender de dependência externa. */
+function fromEnvFile(key) {
+  try {
+    const line = readFileSync(path.resolve(".env.local"), "utf8")
+      .split(/\r?\n/)
+      .find((l) => l.trim().startsWith(`${key}=`));
+    return line?.slice(line.indexOf("=") + 1).trim().replace(/^["']|["']$/g, "") || undefined;
+  } catch { return undefined; }
+}
+
+const token = process.env.SUPABASE_ACCESS_TOKEN || fromEnvFile("SUPABASE_ACCESS_TOKEN");
 if (!ref || !token) { console.error("uso: SUPABASE_ACCESS_TOKEN=... node scripts/apply-remote.mjs <ref> [--seed] [--force]"); process.exit(1); }
 
 async function query(sql) {
@@ -24,7 +35,12 @@ const n = Array.isArray(existing) ? existing[0]?.n : 0;
 if (n > 0 && !flags.includes("--force")) { console.error(`projeto já tem ${n} tabela(s) em public; use --force para aplicar mesmo assim`); process.exit(2); }
 
 const dir = path.resolve("supabase/migrations");
-const files = readdirSync(dir).filter((f) => f.endsWith(".sql")).sort();
+// --only=0014 aplica só as migrations cujo nome contém o trecho (projeto já migrado)
+const only = flags.find((f) => f.startsWith("--only="))?.slice(7);
+const files = readdirSync(dir)
+  .filter((f) => f.endsWith(".sql") && (!only || f.includes(only)))
+  .sort();
+if (only && files.length === 0) { console.error(`nenhuma migration casa com "${only}"`); process.exit(3); }
 for (const f of files) {
   process.stdout.write(`migration ${f} … `);
   await query(readFileSync(path.join(dir, f), "utf8"));
