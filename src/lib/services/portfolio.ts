@@ -2,7 +2,7 @@ import "server-only";
 import { adminClient } from "@/lib/supabase/admin";
 import { getSetting } from "./settings";
 
-export type Situacao = "em dia" | "atrasado" | "quitado" | "sem cobranca";
+export type Situacao = "em dia" | "a vencer" | "atrasado" | "quitado" | "sem cobranca";
 export type ContractKind = "parcela" | "juros" | "acordo" | "reativacao";
 
 export const KIND_LABEL: Record<ContractKind, string> = {
@@ -44,6 +44,7 @@ export interface PortfolioRow {
   recebido_cents: number;
   juros_recebido_cents: number;
   proximo_venc: string | null;
+  dias_para_vencer: number | null;
   situacao: Situacao;
 }
 
@@ -79,6 +80,7 @@ export interface PortfolioTotals {
   comissao_cents: number;
   comissao_rate: number;
   em_dia: number;
+  a_vencer_alerta: number;
   atrasado: number;
   quitado: number;
   sem_cobranca: number;
@@ -100,6 +102,7 @@ export async function portfolioTotals(f: PortfolioFilters = {}): Promise<Portfol
     comissao_cents: 0,
     comissao_rate: Number(rate_of_interest) || 0,
     em_dia: 0,
+    a_vencer_alerta: 0,
     atrasado: 0,
     quitado: 0,
     sem_cobranca: 0,
@@ -111,6 +114,7 @@ export async function portfolioTotals(f: PortfolioFilters = {}): Promise<Portfol
     t.recebido_cents += Number(r.recebido_cents);
     t.juros_recebido_cents += Number(r.juros_recebido_cents);
     if (r.situacao === "em dia") t.em_dia++;
+    else if (r.situacao === "a vencer") t.a_vencer_alerta++;
     else if (r.situacao === "atrasado") t.atrasado++;
     else if (r.situacao === "quitado") t.quitado++;
     else t.sem_cobranca++;

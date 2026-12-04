@@ -54,11 +54,10 @@ const cliente = await (async () => {
 })();
 
 const PAGINAS = [
-  { nome: "painel", path: "/admin" },
+  { nome: "carteira", path: "/admin" },
+  { nome: "relatorio", path: "/admin/relatorio" },
   { nome: "clientes", path: "/admin/clientes" },
   ...(cliente ? [{ nome: "cliente", path: `/admin/clientes/${cliente}` }] : []),
-  { nome: "carteira", path: "/admin/carteira" },
-  { nome: "carteira-atrasado", path: "/admin/carteira?situacao=atrasado" },
   ...(pior ? [{ nome: "contrato", path: `/admin/carteira/${pior}` }] : []),
 ];
 

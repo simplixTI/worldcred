@@ -6,9 +6,9 @@ export const dynamic = "force-dynamic";
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const session = await requireRole(["admin"], { mfa: true });
   const nav = [
-    { href: "/admin", label: "Painel" },
+    { href: "/admin", label: "Carteira" },
     { href: "/admin/clientes", label: "Clientes" },
-    { href: "/admin/carteira", label: "Carteira" },
+    { href: "/admin/relatorio", label: "Relatório" },
     { href: "/admin/leads", label: "Leads" },
     { href: "/admin/propostas", label: "Aprovações" },
     { href: "/admin/desembolsos", label: "Desembolsos" },

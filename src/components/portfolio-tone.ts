@@ -1,9 +1,10 @@
-import { CheckCircle2, AlertTriangle, CircleDollarSign, MinusCircle } from "lucide-react";
+import { CheckCircle2, AlertTriangle, CircleDollarSign, MinusCircle, Clock } from "lucide-react";
 
 /**
- * Semáforo da carteira. Verde = em dia, vermelho = atrasado; o gestor bate o olho
- * e sabe onde mexer. Cor nunca vem sozinha — sempre com ícone e palavra, para ler
- * impresso e sem depender de distinguir verde de vermelho.
+ * Semáforo da carteira: verde em dia, amarelo a vencer, vermelho atrasado.
+ * O amarelo é o que torna o painel útil — é o único estado em que ainda dá para
+ * agir antes de virar vermelho. Cor nunca vem sozinha: sempre com ícone e
+ * palavra, para ler impresso e sem depender de distinguir verde de vermelho.
  *
  * Fica fora do módulo "use client" de propósito: um Server Component que importa
  * de um módulo de cliente recebe uma referência, não o objeto, e a busca por
@@ -17,6 +18,15 @@ export const TONE = {
     band: "bg-green-soft text-green",
     bar: "bg-green",
     chip: "bg-green-soft text-green",
+    valor: "text-navy",
+  },
+  "a vencer": {
+    label: "A vencer",
+    Icon: Clock,
+    ring: "ring-warn/40",
+    band: "bg-warn-soft text-warn",
+    bar: "bg-warn",
+    chip: "bg-warn-soft text-warn",
     valor: "text-navy",
   },
   atrasado: {

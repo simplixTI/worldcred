@@ -1,145 +1,227 @@
 import Link from "next/link";
-import { adminClient, rpc } from "@/lib/supabase/admin";
-import { PageTitle, Money, StatusBadge, Empty } from "@/components/ui";
-import { Stagger, Item } from "@/components/motion";
-import { ReceivablesBar, CashPair, AutomationStat } from "@/components/dashboard";
+import { PageTitle, Kpi, Empty, Alert } from "@/components/ui";
+import { SituacaoTiles, PortfolioCards, type CardRow, type Situacao } from "@/components/portfolio";
+import { listPortfolio, portfolioTotals, portfolioBy, responsibleNames, KIND_LABEL, KIND_HINT, type ContractKind } from "@/lib/services/portfolio";
+import { getSetting } from "@/lib/services/settings";
+import { formatBRL } from "@/lib/finance/money";
 import { todaySP, formatDateBR, daysOverdue } from "@/lib/finance/dates";
-import { addDays, format, startOfMonth } from "date-fns";
-import { FileCheck2, Banknote, Inbox, Scale, AlertTriangle, ArrowRight } from "lucide-react";
 
-type Filters = { de?: string; ate?: string; agente?: string; lista?: string };
+export const metadata = { title: "Carteira · WorldCred" };
 
-export default async function AdminDashboard({ searchParams }: { searchParams: Promise<Filters> }) {
+// A carteira é a primeira tela do admin: no dia a dia o que importa é quem está
+// verde, amarelo ou vermelho. O relatório financeiro do período vive em /admin/relatorio.
+
+type SP = { situacao?: string; kind?: string; responsavel?: string; origem?: string; busca?: string };
+
+export default async function Carteira({ searchParams }: { searchParams: Promise<SP> }) {
   const sp = await searchParams;
-  const today = todaySP();
-  const from = sp.de || format(startOfMonth(new Date(today + "T12:00:00")), "yyyy-MM-dd");
-  const to = sp.ate || today;
-  const db = adminClient();
-  const [m, { data: agents }, pend] = await Promise.all([
-    rpc<Record<string, number | string>>("wc_dashboard", { p_from: from, p_to: to, p_product: null, p_agent: sp.agente || null }),
-    db.from("profiles").select("id, full_name").eq("role", "agent").order("full_name"),
-    Promise.all([
-      db.from("proposals").select("id", { count: "exact", head: true }).eq("status", "accepted"),
-      db.from("disbursements").select("id", { count: "exact", head: true }).in("status", ["pending", "authorized", "sent", "timeout", "failed"]),
-      db.from("leads").select("id", { count: "exact", head: true }).eq("status", "new"),
-      db.from("reconciliation_items").select("id", { count: "exact", head: true }).eq("status", "open"),
-    ]).then(([a, b, c, d]) => ({ approvals: a.count ?? 0, disbursements: b.count ?? 0, leads: c.count ?? 0, reconciliation: d.count ?? 0 })),
+  const f = { situacao: sp.situacao, kind: sp.kind, responsavel: sp.responsavel, origem: sp.origem, busca: sp.busca };
+  const semSituacao = { ...f, situacao: undefined };
+
+  const { alert_days: alertDays } = await getSetting<{ alert_days: number }>("portfolio", { alert_days: 5 });
+  const [rows, totals, geral, porResp, porKind, resps] = await Promise.all([
+    listPortfolio(f),
+    portfolioTotals(f),
+    portfolioTotals(semSituacao),
+    portfolioBy("responsible_name", semSituacao),
+    portfolioBy("kind", semSituacao),
+    responsibleNames(),
   ]);
-  const n = (k: string) => Number(m[k] ?? 0);
-  const q = (lista: string) => `/admin?${new URLSearchParams({ ...sp, lista }).toString()}`;
-  const list = sp.lista ? await listFor(sp.lista, from, to, sp, today) : null;
-  const d7 = n("due_7_cents"), d15 = n("due_15_cents"), d30 = n("due_30_cents"), open = n("open_to_fall_due_cents");
-  const segments = [
-    { key: "vencido", label: "Vencido", cents: n("overdue_cents"), href: q("vencido"), tone: "danger" as const },
-    { key: "d7", label: "Até 7 dias", cents: d7, href: q("d7"), tone: "green" as const },
-    { key: "d15", label: "8 a 15 dias", cents: Math.max(d15 - d7, 0), href: q("d15"), tone: "navy" as const },
-    { key: "d30", label: "16 a 30 dias", cents: Math.max(d30 - d15, 0), href: q("d30"), tone: "muted" as const },
-    { key: "depois", label: "+30 dias", cents: Math.max(open - d30, 0), href: q("avencer"), tone: "soft" as const },
-  ];
-  const queues = [
-    { href: "/admin/propostas", label: "Aprovações pendentes", count: pend.approvals, Icon: FileCheck2 },
-    { href: "/admin/desembolsos", label: "Desembolsos a liberar", count: pend.disbursements, Icon: Banknote },
-    { href: "/admin/leads", label: "Leads sem agente", count: pend.leads, Icon: Inbox },
-    { href: "/admin/conciliacao", label: "Itens em conciliação", count: pend.reconciliation, Icon: Scale },
-    { href: "/admin/cobranca", label: "Casos de cobrança abertos", count: n("open_cases"), Icon: AlertTriangle },
-  ];
+
+  const today = todaySP();
+  const qs = (patch: Partial<SP>) => {
+    const u = new URLSearchParams();
+    for (const [k, v] of Object.entries({ ...sp, ...patch })) if (v) u.set(k, String(v));
+    const s = u.toString();
+    return `/admin${s ? `?${s}` : ""}`;
+  };
+
+  // Os tiles somam a carteira sem o filtro de situação, senão o próprio clique
+  // zeraria os outros dois e o gestor perderia a comparação.
+  const porSituacao = await Promise.all(
+    (["atrasado", "a vencer", "em dia", "quitado"] as const).map(async (s) => {
+      const t = await portfolioTotals({ ...semSituacao, situacao: s });
+      return { situacao: s as Situacao, totals: t };
+    }),
+  );
+
+  const cards: CardRow[] = rows.map((r) => ({
+    id: r.id,
+    number: r.number,
+    cliente: r.cliente,
+    kind: r.kind,
+    kindLabel: KIND_LABEL[r.kind as ContractKind] ?? r.kind,
+    situacao: r.situacao as Situacao,
+    saldo_devedor_cents: Number(r.saldo_devedor_cents),
+    atraso_cents: Number(r.atraso_cents),
+    aberto_cents: Number(r.aberto_cents),
+    atrasadas: Number(r.atrasadas),
+    pagas: Number(r.pagas),
+    parcelas: Number(r.parcelas),
+    proximo_venc: r.proximo_venc,
+    diasAtraso: r.proximo_venc && r.situacao === "atrasado" ? daysOverdue(r.proximo_venc) : 0,
+    diasParaVencer: r.dias_para_vencer === null ? null : Number(r.dias_para_vencer),
+    monthly_rate: r.monthly_rate,
+    responsible_name: r.responsible_name,
+    phone: r.phone,
+    href: `/admin/carteira/${r.id}`,
+  }));
+
+  const semTelefone = rows.filter((r) => !r.phone).length;
+  const filtrando = Boolean(sp.situacao || sp.kind || sp.responsavel || sp.origem || sp.busca);
 
   return (
     <>
-      <PageTitle title="Painel" subtitle={`Hoje ${formatDateBR(today)} · horário de Brasília`} action={
-        <form className="flex flex-wrap items-end gap-2 text-sm">
-          <label className="flex items-center gap-1.5 rounded-xl border border-line bg-surface px-2.5 py-1.5"><span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">De</span><input type="date" name="de" defaultValue={from} className="bg-transparent outline-none text-sm" /></label>
-          <label className="flex items-center gap-1.5 rounded-xl border border-line bg-surface px-2.5 py-1.5"><span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">Até</span><input type="date" name="ate" defaultValue={to} className="bg-transparent outline-none text-sm" /></label>
-          <select name="agente" defaultValue={sp.agente ?? ""} className="rounded-xl border border-line bg-surface px-2.5 py-2 text-sm"><option value="">Todos os agentes</option>{agents?.map((a) => <option key={a.id} value={a.id}>{a.full_name}</option>)}</select>
-          <button className="btn-primary !py-2">Aplicar</button>
-        </form>
-      } />
-
-      <Stagger className="grid gap-4 lg:grid-cols-[1.4fr_1fr]">
-        <Item>
-          <section className="brand-mesh text-white rounded-2xl p-6 md:p-7 relative overflow-hidden h-full">
-            <div aria-hidden className="absolute -right-24 -top-24 w-72 h-72 rounded-full bg-green-bright/20 blur-3xl" />
-            <div className="relative">
-              <h2 className="text-sm font-semibold text-white/80 mb-4">Caixa do período <span className="text-white/50 font-normal">· {formatDateBR(from)} a {formatDateBR(to)}</span></h2>
-              <CashPair outCents={n("disbursed_cents")} inCents={n("received_cents")} outHref={q("desembolsado")} inHref={q("recebido")} />
-            </div>
-          </section>
-        </Item>
-        <Item>
-          <section className="card p-6 h-full">
-            <AutomationStat autoCents={n("auto_settled_cents")} autoCount={n("auto_settled_count")} human={n("human_interventions")} />
-            <p className="text-xs text-muted mt-4 leading-relaxed">Baixas confirmadas pelo provedor sem ninguém tocar, contra conciliações e casos que exigiram uma pessoa.</p>
-          </section>
-        </Item>
-      </Stagger>
-
-      <Stagger className="mt-4 grid gap-4 lg:grid-cols-[1.4fr_1fr]" delay={0.15}>
-        <Item>
-          <section className="card p-6">
-            <div className="flex items-baseline justify-between gap-3 mb-5">
-              <h2 className="font-bold text-navy text-lg">Carteira a receber</h2>
-              <span className="text-sm text-muted">em aberto <b className="text-navy tabular-nums"><Money cents={open + n("overdue_cents")} /></b></span>
-            </div>
-            <ReceivablesBar segments={segments} />
-            <p className="text-xs text-muted mt-4">As faixas incluem o dia de hoje e consideram só o saldo ainda não pago. “Vencido” é tudo que passou do vencimento.</p>
-          </section>
-        </Item>
-        <Item>
-          <section className="card p-2 h-full">
-            <h2 className="font-bold text-navy text-lg px-4 pt-4 pb-2">Precisa de você</h2>
-            <ul>
-              {queues.map((x) => (
-                <li key={x.href}>
-                  <Link href={x.href} className="group flex items-center gap-3 rounded-xl px-4 py-3 transition-colors hover:bg-bg">
-                    <span className={`grid place-items-center w-9 h-9 rounded-xl ${x.count > 0 ? "bg-warn-soft text-warn" : "bg-bg text-muted"}`}><x.Icon size={17} /></span>
-                    <span className="flex-1 text-sm font-medium text-ink">{x.label}</span>
-                    <span className={`text-lg font-extrabold tabular-nums ${x.count > 0 ? "text-navy" : "text-muted"}`}>{x.count}</span>
-                    <ArrowRight size={16} className="text-muted transition-transform group-hover:translate-x-0.5" />
-                  </Link>
-                </li>
+      <PageTitle
+        title="Carteira"
+        subtitle={`${geral.contratos} contratos de ${geral.clientes} clientes · hoje ${formatDateBR(today)}`}
+        action={
+          <form className="flex flex-wrap items-end gap-2 text-sm">
+            {sp.situacao && <input type="hidden" name="situacao" value={sp.situacao} />}
+            <input
+              name="busca"
+              defaultValue={sp.busca ?? ""}
+              placeholder="Buscar cliente"
+              className="input !w-44 !py-2"
+              aria-label="Buscar cliente"
+            />
+            <select name="kind" defaultValue={sp.kind ?? ""} className="rounded-xl border border-line bg-surface px-2.5 py-2 text-sm">
+              <option value="">Todas as modalidades</option>
+              {(Object.keys(KIND_LABEL) as ContractKind[]).map((k) => (
+                <option key={k} value={k}>{KIND_LABEL[k]}</option>
               ))}
-            </ul>
-          </section>
-        </Item>
-      </Stagger>
+            </select>
+            <select name="responsavel" defaultValue={sp.responsavel ?? ""} className="rounded-xl border border-line bg-surface px-2.5 py-2 text-sm">
+              <option value="">Todos os responsáveis</option>
+              {resps.map((r) => <option key={r} value={r}>{r}</option>)}
+            </select>
+            <select name="origem" defaultValue={sp.origem ?? ""} className="rounded-xl border border-line bg-surface px-2.5 py-2 text-sm">
+              <option value="">Sistema e planilha</option>
+              <option value="planilha">Só carteira legada</option>
+              <option value="sistema">Só originado no sistema</option>
+            </select>
+            <button className="btn-primary !py-2">Filtrar</button>
+            {filtrando && <Link href="/admin" className="btn-outline !py-2">Limpar</Link>}
+          </form>
+        }
+      />
 
-      {list && (
-        <section className="mt-6">
-          <div className="flex items-center justify-between mb-2"><h2 className="font-bold text-navy text-lg">{list.title}</h2><Link href={`/admin?${new URLSearchParams({ de: from, ate: to, agente: sp.agente ?? "" })}`} className="btn-outline !py-1.5 !px-3 text-xs">Fechar lista</Link></div>
-          {!list.rows.length ? <Empty>Sem itens nesta faixa.</Empty> : (
-            <div className="card overflow-x-auto"><table className="table"><thead><tr>{list.cols.map((c) => <th key={c}>{c}</th>)}</tr></thead><tbody>{list.rows.map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j}>{c}</td>)}</tr>)}</tbody></table></div>
-          )}
-        </section>
+      <SituacaoTiles
+        tiles={porSituacao.map(({ situacao, totals: t }) => ({
+          situacao,
+          contratos: t.contratos,
+          cents: situacao === "atrasado" ? t.atraso_cents
+            : situacao === "a vencer" ? t.aberto_cents
+            : t.saldo_devedor_cents,
+          href: qs({ situacao: sp.situacao === situacao ? undefined : situacao }),
+          ativo: sp.situacao === situacao,
+          legenda: situacao === "atrasado" ? "vencido e não pago"
+            : situacao === "a vencer" ? `vence em até ${alertDays} dias`
+            : "saldo devedor",
+        }))}
+      />
+
+      <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <Kpi label="Saldo devedor" cents={totals.saldo_devedor_cents} hint="principal em aberto" />
+        <Kpi label="Recebido" cents={totals.recebido_cents} hint={`${formatBRL(totals.juros_recebido_cents)} de juros`} />
+        <Kpi label="Amortizado" cents={totals.amortizado_cents} hint="principal que voltou" />
+        <Kpi
+          label="Comissão"
+          cents={totals.comissao_cents}
+          hint={totals.comissao_rate > 0
+            ? `${(totals.comissao_rate * 100).toFixed(2).replace(".", ",")}% do juros recebido`
+            : "taxa não definida"}
+        />
+      </div>
+
+      {totals.comissao_rate === 0 && (
+        <div className="mt-4">
+          <Alert kind="warn">
+            A comissão está em 0%. Defina o percentual sobre o juros recebido em{" "}
+            <Link href="/admin/configuracoes" className="underline font-semibold">Configurações</Link>{" "}
+            e todo o histórico passa a somar sozinho.
+          </Alert>
+        </div>
       )}
+
+      {semTelefone > 0 && (
+        <div className="mt-3">
+          <Alert kind="info">
+            {semTelefone} {semTelefone === 1 ? "contrato está" : "contratos estão"} sem telefone cadastrado — a régua
+            de WhatsApp não alcança {semTelefone === 1 ? "ele" : "eles"}.
+          </Alert>
+        </div>
+      )}
+
+      <div className="mt-6 grid gap-4 lg:grid-cols-[1fr_320px] 2xl:grid-cols-[1fr_380px]">
+        <section>
+          <h2 className="mb-3 text-sm font-bold uppercase tracking-[0.08em] text-muted">
+            {rows.length} {rows.length === 1 ? "contrato" : "contratos"}
+            {sp.situacao && <span className="ml-1 font-semibold normal-case tracking-normal">· {sp.situacao}</span>}
+          </h2>
+          {rows.length === 0
+            ? <Empty>Nenhum contrato com esses filtros.</Empty>
+            : <PortfolioCards rows={cards} />}
+        </section>
+
+        <aside className="space-y-4">
+          <GrupoCard
+            titulo="Por responsável"
+            rows={porResp}
+            href={(k) => qs({ responsavel: k === "(sem)" ? undefined : k, situacao: undefined })}
+            ativo={sp.responsavel}
+          />
+          <GrupoCard
+            titulo="Por modalidade"
+            rows={porKind.map((g) => ({ ...g, rotulo: KIND_LABEL[g.chave as ContractKind] ?? g.chave, dica: KIND_HINT[g.chave as ContractKind] }))}
+            href={(k) => qs({ kind: k, situacao: undefined })}
+            ativo={sp.kind}
+          />
+        </aside>
+      </div>
     </>
   );
 }
 
-async function listFor(kind: string, from: string, to: string, sp: Filters, today: string) {
-  const db = adminClient();
-  if (kind === "desembolsado") {
-    const { data } = await db.from("disbursements").select("amount_cents, confirmed_at, reference, contracts!inner(number, agent_id, customers(full_name))").eq("status", "confirmed").gte("confirmed_at", `${from}T00:00:00-03:00`).lte("confirmed_at", `${to}T23:59:59-03:00`);
-    const rows = (data ?? []).filter((d) => filt(d.contracts as never, sp)).map((d) => { const c = d.contracts as unknown as { number: string; customers: { full_name: string } }; return [formatDateBR(d.confirmed_at), c.number, c.customers.full_name, <Money key="m" cents={d.amount_cents} />, d.reference]; });
-    return { title: "Desembolsos confirmados no período", cols: ["Data", "Contrato", "Cliente", "Valor", "Referência"], rows };
-  }
-  if (kind === "recebido") {
-    const { data } = await db.from("payments").select("applied_cents, amount_cents, paid_at, kind, created_by, installments!inner(number, contracts!inner(number, agent_id, customers(full_name)))").eq("status", "applied").gte("paid_at", `${from}T00:00:00-03:00`).lte("paid_at", `${to}T23:59:59-03:00`);
-    const rows = (data ?? []).filter((p) => filt((p.installments as unknown as { contracts: never }).contracts, sp)).map((p) => { const i = p.installments as unknown as { number: number; contracts: { number: string; customers: { full_name: string } } }; return [formatDateBR(p.paid_at), i.contracts.number, i.contracts.customers.full_name, `${i.number}ª`, <Money key="m" cents={p.applied_cents} />, p.created_by ? "manual" : "automática"]; });
-    return { title: "Recebimentos no período", cols: ["Data", "Contrato", "Cliente", "Parcela", "Aplicado", "Baixa"], rows };
-  }
-  const t = new Date(today + "T12:00:00");
-  const ranges: Record<string, [string | null, string | null, string]> = {
-    avencer: [today, null, "Saldo aberto a vencer"], vencido: [null, format(addDays(t, -1), "yyyy-MM-dd"), "Parcelas vencidas"],
-    d7: [today, format(addDays(t, 6), "yyyy-MM-dd"), "A receber em 7 dias"], d15: [today, format(addDays(t, 14), "yyyy-MM-dd"), "A receber em 15 dias"], d30: [today, format(addDays(t, 29), "yyyy-MM-dd"), "A receber em 30 dias"],
-  };
-  const r = ranges[kind]; if (!r) return null;
-  let qb = db.from("installments").select("id, number, due_date, amount_cents, paid_cents, status, contracts!inner(number, agent_id, customers(full_name))").in("status", ["open", "partial"]).order("due_date");
-  if (r[0]) qb = qb.gte("due_date", r[0]); if (r[1]) qb = qb.lte("due_date", r[1]);
-  const { data } = await qb;
-  const rows = (data ?? []).filter((i) => filt(i.contracts as never, sp)).map((i) => { const c = i.contracts as unknown as { number: string; customers: { full_name: string } }; const d = daysOverdue(i.due_date); return [formatDateBR(i.due_date), c.number, c.customers.full_name, `${i.number}ª`, <Money key="m" cents={Number(i.amount_cents) - Number(i.paid_cents)} />, d > 0 ? `${d} dias` : "—", <StatusBadge key="s" status={i.status} />]; });
-  return { title: r[2], cols: ["Vencimento", "Contrato", "Cliente", "Parcela", "Saldo", "Atraso", "Status"], rows };
-}
-
-function filt(c: { agent_id: string }, sp: Filters) {
-  return !sp.agente || c.agent_id === sp.agente;
+function GrupoCard({ titulo, rows, href, ativo }: {
+  titulo: string;
+  rows: { chave: string; rotulo?: string; dica?: string; contratos: number; saldo_devedor_cents: number; atraso_cents: number; atrasados: number }[];
+  href: (chave: string) => string;
+  ativo?: string;
+}) {
+  const max = Math.max(1, ...rows.map((r) => r.saldo_devedor_cents));
+  return (
+    <div className="card p-4">
+      <h3 className="mb-3 text-xs font-bold uppercase tracking-[0.08em] text-muted">{titulo}</h3>
+      <ul className="space-y-1">
+        {rows.map((r) => (
+          <li key={r.chave}>
+            <Link
+              href={href(r.chave)}
+              title={r.dica}
+              className={`block rounded-xl px-2.5 py-2.5 transition-colors hover:bg-bg ${ativo === r.chave ? "bg-bg ring-1 ring-navy/15" : ""}`}
+            >
+              {/* Nome em cima e valor embaixo: lado a lado, "R$ 287.000,00" não
+                  cabia ao lado do rótulo e empurrava um dos dois para fora. */}
+              <div className="truncate text-sm font-semibold text-navy">{r.rotulo ?? r.chave}</div>
+              <div className="mt-0.5 text-xl font-extrabold leading-none tabular-nums text-navy">
+                {formatBRL(r.saldo_devedor_cents)}
+              </div>
+              {/* a fatia vermelha mostra quanto daquele grupo está vencido */}
+              <div className="mt-2 flex h-2 overflow-hidden rounded-full bg-bg">
+                <span className="h-full bg-green" style={{ width: `${((r.saldo_devedor_cents - r.atraso_cents) / max) * 100}%` }} />
+                <span className="h-full bg-danger" style={{ width: `${(r.atraso_cents / max) * 100}%` }} />
+              </div>
+              <div className="mt-1.5 flex flex-wrap justify-between gap-x-2 text-[11px] text-muted">
+                <span>{r.contratos} {r.contratos === 1 ? "contrato" : "contratos"}</span>
+                {r.atrasados > 0
+                  ? <span className="font-semibold text-danger">{r.atrasados} em atraso</span>
+                  : <span className="font-semibold text-green">tudo em dia</span>}
+              </div>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
 }

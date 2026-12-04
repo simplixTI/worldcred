@@ -4,6 +4,7 @@ import { adminClient } from "@/lib/supabase/admin";
 import { PageTitle, Kpi, StatusBadge, Alert, Money } from "@/components/ui";
 import { TONE, type Situacao } from "@/components/portfolio-tone";
 import { PageEnter } from "@/components/motion";
+import { SettleButton } from "./settle";
 import { KIND_LABEL, KIND_HINT, type ContractKind } from "@/lib/services/portfolio";
 import { formatBRL } from "@/lib/finance/money";
 import { todaySP, formatDateBR, daysOverdue } from "@/lib/finance/dates";
@@ -58,7 +59,7 @@ export default async function ContratoCarteira({ params }: { params: Promise<{ i
 
   return (
     <PageEnter>
-      <Link href="/admin/carteira" className="mb-4 inline-flex items-center gap-1.5 text-sm font-semibold text-muted hover:text-navy">
+      <Link href="/admin" className="mb-4 inline-flex items-center gap-1.5 text-sm font-semibold text-muted hover:text-navy">
         <ArrowLeft size={14} /> Carteira
       </Link>
 
@@ -124,6 +125,7 @@ export default async function ContratoCarteira({ params }: { params: Promise<{ i
                   <th className="px-3 py-2 text-right font-semibold">Amortização</th>
                   <th className="px-3 py-2 text-right font-semibold">Pago</th>
                   <th className="px-4 py-2 font-semibold">Situação</th>
+                  <th className="px-4 py-2 font-semibold"><span className="sr-only">Ações</span></th>
                 </tr>
               </thead>
               <tbody>
@@ -151,6 +153,17 @@ export default async function ContratoCarteira({ params }: { params: Promise<{ i
                         <StatusBadge status={i.status} overrideLabel={vencida ? "Vencida" : undefined} />
                         {i.imported_note && (
                           <span className="ml-1.5 text-[10px] text-muted" title={i.imported_note}>·  {i.imported_note}</span>
+                        )}
+                      </td>
+                      <td className="px-4 py-2">
+                        {["open", "partial"].includes(i.status) && (
+                          <SettleButton
+                            installmentId={i.id}
+                            numero={i.number}
+                            restanteCents={i.amount_cents - i.paid_cents}
+                            vencimento={i.due_date}
+                            hoje={today}
+                          />
                         )}
                       </td>
                     </tr>

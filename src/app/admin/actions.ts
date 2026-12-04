@@ -116,6 +116,31 @@ export const manualSettle = wrap(async (installmentId: string, note: string) => 
   return r.outcome === "already_paid" ? "Parcela já estava paga." : "Parcela baixada manualmente e registrada na auditoria.";
 }, ["/admin/cobranca", "/admin"]);
 
+/**
+ * Baixa de uma parcela com valor e data escolhidos pelo admin.
+ * Enquanto não há conciliação automática, é o caminho normal de entrada do
+ * pagamento — não uma exceção. A data é a do extrato, que pode ser anterior a
+ * hoje; o valor pode ser parcial e a parcela segue aberta pelo que falta.
+ */
+export const settleInstallment = wrap(async (installmentId: string, amountCents: number, paidAt: string, note: string) => {
+  const s = await admin();
+  if (!Number.isInteger(amountCents) || amountCents <= 0) throw new Error("Valor inválido.");
+  const hoje = new Date().toISOString().slice(0, 10);
+  if (paidAt > hoje) throw new Error("A data do pagamento não pode estar no futuro.");
+  const r = await rpc<{ outcome: string; remaining_cents?: number }>("wc_manual_settle", {
+    p_installment: installmentId,
+    p_amount_cents: amountCents,
+    p_actor: s.userId,
+    p_note: note?.trim() || "baixa manual pelo admin",
+    p_paid_at: `${paidAt}T12:00:00-03:00`,
+  });
+  if (r.outcome === "already_paid") return "Esta parcela já estava paga.";
+  const falta = Number(r.remaining_cents ?? 0);
+  return falta > 0
+    ? `Baixa registrada. Faltam ${(falta / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })} nesta parcela.`
+    : "Parcela quitada e registrada na auditoria.";
+}, ["/admin", "/admin/cobranca", "/admin/relatorio"]);
+
 export const sendWhatsAppTest = wrap(async (phone: string) => {
   await admin();
   const p = whatsappProvider();
@@ -140,4 +165,4 @@ export const saveClientAction = wrap(async (input: SaveClientInput) => {
   const id = await saveClient(input, s.userId);
   revalidatePath(`/admin/clientes/${id}`);
   return input.id ? "Cadastro atualizado." : "Cliente cadastrado.";
-}, ["/admin/clientes", "/admin/carteira"]);
+}, ["/admin/clientes", "/admin"]);

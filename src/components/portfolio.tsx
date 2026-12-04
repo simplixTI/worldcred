@@ -18,7 +18,7 @@ export function SituacaoTiles({ tiles }: {
 }) {
   const reduce = useReducedMotion();
   return (
-    <div className="grid gap-3 sm:grid-cols-3">
+    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
       {tiles.map((t, i) => {
         const tone = TONE[t.situacao];
         return (
@@ -75,6 +75,7 @@ export interface CardRow {
   parcelas: number;
   proximo_venc: string | null;
   diasAtraso: number;
+  diasParaVencer: number | null;
   monthly_rate: string;
   responsible_name: string | null;
   phone: string | null;
@@ -110,6 +111,9 @@ export function PortfolioCards({ rows }: { rows: CardRow[] }) {
                   <tone.Icon size={13} />
                   {r.situacao === "atrasado" && r.diasAtraso > 0
                     ? `Atrasado ${r.diasAtraso} ${r.diasAtraso === 1 ? "dia" : "dias"}`
+                    : r.situacao === "a vencer" && r.diasParaVencer !== null
+                    ? r.diasParaVencer === 0 ? "Vence hoje"
+                      : `Vence em ${r.diasParaVencer} ${r.diasParaVencer === 1 ? "dia" : "dias"}`
                     : tone.label}
                 </span>
                 <span className="font-mono text-[11px] opacity-70">{r.number}</span>
@@ -169,7 +173,8 @@ export function PortfolioCards({ rows }: { rows: CardRow[] }) {
 
                 <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-line pt-3 text-xs">
                   {r.proximo_venc ? (
-                    <span className={r.situacao === "atrasado" ? "font-bold text-danger" : "text-muted"}>
+                    <span className={r.situacao === "atrasado" ? "font-bold text-danger"
+                      : r.situacao === "a vencer" ? "font-bold text-warn" : "text-muted"}>
                       vence {formatDateBR(r.proximo_venc)}
                     </span>
                   ) : <span className="text-muted">sem cobrança aberta</span>}
