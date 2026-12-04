@@ -34,7 +34,6 @@ export default function setup() {
     const { data: ctr } = await db.from("contracts").select("id").eq("origin", "sistema");
     const clientes = (cli ?? []).map((c) => c.id);
     const contratos = (ctr ?? []).map((c) => c.id);
-    if (clientes.length === 0 && contratos.length === 0) return;
 
     // Ordem vinda do grafo de chaves estrangeiras: quem referencia sai antes.
     const inCli = clientes.length ? clientes : ["00000000-0000-0000-0000-000000000000"];
@@ -70,6 +69,18 @@ export default function setup() {
       }
     }
 
-    console.log(`[limpeza] fixtures removidas: ${clientes.length} clientes, ${contratos.length} contratos`);
+    // Perfis de cliente sem cadastro correspondente: sobra de execução interrompida
+    // no meio do cadastro, ou de rodada anterior a esta limpeza existir.
+    const { data: perfis } = await db.from("profiles").select("id").eq("role", "client");
+    const { data: vivos } = await db.from("customers").select("user_id").not("user_id", "is", null);
+    const comCadastro = new Set((vivos ?? []).map((c) => c.user_id));
+    const orfaos = (perfis ?? []).map((p) => p.id).filter((idp) => !comCadastro.has(idp));
+    for (const idp of orfaos) {
+      await db.from("profiles").delete().eq("id", idp);
+      await db.auth.admin.deleteUser(idp).catch(() => {});
+    }
+
+    console.log(`[limpeza] fixtures removidas: ${clientes.length} clientes, ${contratos.length} contratos`
+      + (orfaos.length ? `, ${orfaos.length} perfis órfãos` : ""));
   };
 }

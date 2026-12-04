@@ -190,7 +190,7 @@ export function SignupWizard({ limits, rate, initialRef, agentFirstName, initial
                     <Field label="Renda bruta mensal" hint="antes dos descontos">
                       <div className="relative">
                         <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-muted">R$</span>
-                        <input className="input pl-9 tabular-nums" inputMode="numeric" placeholder="0,00" required value={renda.bruto} onChange={setR("bruto")} />
+                        <input className="input !pl-9 tabular-nums" inputMode="numeric" placeholder="0,00" required value={renda.bruto} onChange={setR("bruto")} />
                       </div>
                     </Field>
                   </div>

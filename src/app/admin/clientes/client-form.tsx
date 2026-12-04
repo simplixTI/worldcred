@@ -49,7 +49,13 @@ function mascaraTel(v: string) {
   return d.replace(/^(\d{2})(\d)/, "($1) $2").replace(/(\d{5})(\d)/, "$1-$2");
 }
 
-export function ClientForm({ cliente }: { cliente: ClienteForm }) {
+export interface AgenteOpcao { id: string; full_name: string; referral_code: string | null }
+
+export function ClientForm({ cliente, agentes, agenteAtual }: {
+  cliente: ClienteForm;
+  agentes: AgenteOpcao[];
+  agenteAtual: string | null;
+}) {
   const [v, setV] = useState({
     nickname: cliente.nickname ?? "",
     full_name: cliente.full_name ?? "",
@@ -65,6 +71,7 @@ export function ClientForm({ cliente }: { cliente: ClienteForm }) {
     meses: cliente.employment_months ? String(cliente.employment_months % 12) : "",
     bruto: cliente.gross_income_cents ? mascaraBRL(String(cliente.gross_income_cents)) : "",
   });
+  const [agente, setAgente] = useState(agenteAtual ?? "");
   const [msg, setMsg] = useState<{ error?: string; ok?: string }>();
   const [pending, start] = useTransition();
   const router = useRouter();
@@ -96,12 +103,14 @@ export function ClientForm({ cliente }: { cliente: ClienteForm }) {
             income_source: (income_source || null) as IncomeSource | null,
             employment_months: totalMeses || null,
             gross_income_cents: Number(so(bruto)) || null,
+            agent_id: agente || null,
           });
           setMsg(r);
           if (r?.ok) { router.refresh(); if (!cliente.id) router.push("/admin/clientes"); }
         });
       }}
     >
+      <h3 className="text-xs font-bold uppercase tracking-[0.08em] text-muted">Dados pessoais</h3>
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Apelido" hint="como a operação chama o cliente no dia a dia">
           <input className="input" value={v.nickname} onChange={set("nickname")} placeholder="ex.: ADRIANA ARAGAO - LUCIANO" />
@@ -126,9 +135,11 @@ export function ClientForm({ cliente }: { cliente: ClienteForm }) {
         <textarea className="input min-h-20" value={v.address} onChange={set("address")} placeholder="rua, número, bairro" />
       </Field>
 
-      <fieldset className="space-y-3 rounded-xl border border-line p-4">
-        <legend className="px-1 text-xs font-bold uppercase tracking-[0.08em] text-muted">Renda</legend>
-        <p className="text-xs text-muted">De onde vem o dinheiro, há quanto tempo e quanto é. É o que sustenta a decisão de valor e taxa.</p>
+      <div className="space-y-3 border-t border-line pt-5">
+        <div>
+          <h3 className="text-xs font-bold uppercase tracking-[0.08em] text-muted">Renda</h3>
+          <p className="mt-1 text-xs text-muted">De onde vem o dinheiro, há quanto tempo e quanto é. É o que sustenta a decisão de valor e taxa.</p>
+        </div>
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Fonte de renda">
             <select className="input" value={v.income_source} onChange={set("income_source")}>
@@ -141,7 +152,7 @@ export function ClientForm({ cliente }: { cliente: ClienteForm }) {
           <Field label="Renda bruta mensal">
             <div className="relative">
               <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-muted">R$</span>
-              <input className="input pl-9 tabular-nums" inputMode="numeric" placeholder="0,00" value={v.bruto} onChange={set("bruto")} />
+              <input className="input !pl-9 tabular-nums" inputMode="numeric" placeholder="0,00" value={v.bruto} onChange={set("bruto")} />
             </div>
           </Field>
           {precisaCnpj && (
@@ -161,7 +172,27 @@ export function ClientForm({ cliente }: { cliente: ClienteForm }) {
             </div>
           </Field>
         </div>
-      </fieldset>
+      </div>
+
+      <div className="space-y-3 border-t border-line pt-5">
+        <div>
+          <h3 className="text-xs font-bold uppercase tracking-[0.08em] text-muted">Indicação</h3>
+          <p className="mt-1 text-xs text-muted">
+            Quem chega pelo link do agente já vem vinculado. Quando o cliente aparece por fora,
+            é aqui que você aponta de quem é a indicação — e é por ela que a comissão sai.
+          </p>
+        </div>
+        <Field label="Agente responsável">
+          <select className="input" value={agente} onChange={(e) => { setAgente(e.target.value); setMsg(undefined); }}>
+            <option value="">Sem indicação</option>
+            {agentes.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.full_name}{a.referral_code ? ` · ${a.referral_code}` : ""}
+              </option>
+            ))}
+          </select>
+        </Field>
+      </div>
 
       <AnimatePresence mode="wait">
         {msg?.ok && (

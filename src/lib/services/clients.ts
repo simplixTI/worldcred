@@ -159,10 +159,57 @@ export async function getClient(id: string) {
     }
   }
 
-  return { cliente: c, contratos: contratos ?? [], faltando: faltas(c as ClientFields), desde };
+  const agente = await clientAgent(id);
+  return { cliente: c, contratos: contratos ?? [], faltando: faltas(c as ClientFields), desde, agente };
 }
 
-export interface SaveClientInput extends Partial<ClientFields> { id?: string }
+export interface SaveClientInput extends Partial<ClientFields> {
+  id?: string;
+  /** Agente responsável. "" desvincula; undefined deixa como está. */
+  agent_id?: string | null;
+}
+
+/** Agentes ativos, para escolher quem responde pelo cliente. */
+export async function activeAgents() {
+  const { data } = await adminClient().from("profiles")
+    .select("id, full_name, referral_code")
+    .eq("role", "agent").eq("active", true).order("full_name");
+  return (data ?? []) as { id: string; full_name: string; referral_code: string | null }[];
+}
+
+/** Quem indicou este cliente, se alguém. */
+export async function clientAgent(customerId: string) {
+  const { data } = await adminClient().from("agent_customers")
+    .select("agent_id, created_at, profiles:agent_id(full_name, referral_code)")
+    .eq("customer_id", customerId).maybeSingle();
+  if (!data) return null;
+  const perfil = data.profiles as unknown as { full_name: string; referral_code: string | null } | null;
+  return {
+    agent_id: data.agent_id as string,
+    full_name: perfil?.full_name ?? "—",
+    referral_code: perfil?.referral_code ?? null,
+    desde: data.created_at as string,
+  };
+}
+
+/**
+ * Vincula o cliente a um agente, ou desvincula com null. A tabela tem uma linha
+ * por par, então trocar é apagar a anterior e inserir a nova.
+ */
+async function setAgent(customerId: string, agentId: string | null, actor: string) {
+  const db = adminClient();
+  const atual = await clientAgent(customerId);
+  if ((atual?.agent_id ?? null) === agentId) return;
+  await db.from("agent_customers").delete().eq("customer_id", customerId);
+  if (agentId) {
+    const { error } = await db.from("agent_customers").insert({ customer_id: customerId, agent_id: agentId });
+    if (error) throw new Error(`Não foi possível vincular o agente: ${error.message}`);
+  }
+  await rpc("wc_audit", {
+    p_action: "customer.agent", p_entity: "customers", p_entity_id: customerId,
+    p_meta: { por: actor, de: atual?.agent_id ?? null, para: agentId },
+  }).catch(() => {});
+}
 
 /**
  * Grava o cadastro. O CPF é o único campo que precisa bater: ele identifica a
@@ -225,6 +272,7 @@ export async function saveClient(input: SaveClientInput, actor: string): Promise
       p_action: "customer.update", p_entity: "customers", p_entity_id: input.id,
       p_meta: { por: actor, mudou },
     }).catch(() => {});
+    if (input.agent_id !== undefined) await setAgent(input.id, input.agent_id || null, actor);
     return input.id;
   }
 
@@ -235,6 +283,7 @@ export async function saveClient(input: SaveClientInput, actor: string): Promise
   await rpc("wc_audit", {
     p_action: "customer.create", p_entity: "customers", p_entity_id: data.id, p_meta: { por: actor },
   }).catch(() => {});
+  if (input.agent_id) await setAgent(data.id, input.agent_id, actor);
   return data.id;
 }
 

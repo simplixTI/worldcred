@@ -4,21 +4,21 @@ import { PageTitle, Kpi, Alert, Money, Empty } from "@/components/ui";
 import { PageEnter } from "@/components/motion";
 import { TONE, type Situacao } from "@/components/portfolio-tone";
 import { ClientForm } from "../client-form";
-import { getClient } from "@/lib/services/clients";
+import { getClient, activeAgents } from "@/lib/services/clients";
 import { INCOME_SOURCE, type IncomeSource } from "@/lib/services/clients.types";
 import { KIND_LABEL, type ContractKind } from "@/lib/services/portfolio";
 import { formatBRL } from "@/lib/finance/money";
 import { formatCNPJ } from "@/lib/utils/mask";
 import { formatDateBR } from "@/lib/finance/dates";
-import { ArrowLeft, FileSpreadsheet, UserCheck } from "lucide-react";
+import { ArrowLeft, FileSpreadsheet, UserCheck, Wallet } from "lucide-react";
 
 export const metadata = { title: "Cliente · WorldCred" };
 
 export default async function ClienteFicha({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const r = await getClient(id);
+  const [r, agentes] = await Promise.all([getClient(id), activeAgents()]);
   if (!r) notFound();
-  const { cliente, contratos, faltando, desde } = r;
+  const { cliente, contratos, faltando, desde, agente } = r;
 
   const saldo = contratos.reduce((s, c) => s + Number(c.saldo_devedor_cents), 0);
   const atraso = contratos.reduce((s, c) => s + Number(c.atraso_cents), 0);
@@ -35,9 +35,16 @@ export default async function ClienteFicha({ params }: { params: Promise<{ id: s
         title={cliente.nickname || cliente.full_name}
         subtitle={cliente.nickname && cliente.full_name !== cliente.nickname ? cliente.full_name : undefined}
         action={
-          cliente.user_id
-            ? <span className="badge bg-green-soft text-green"><UserCheck size={12} className="mr-1" />tem acesso ao portal</span>
-            : <span className="badge bg-bg text-muted">sem acesso ao portal</span>
+          <span className="flex flex-wrap items-center gap-2">
+            {agente
+              ? <span className="badge bg-navy/10 text-navy">
+                  indicado por {agente.full_name}{agente.referral_code ? ` · ${agente.referral_code}` : ""}
+                </span>
+              : <span className="badge bg-bg text-muted">sem indicação</span>}
+            {cliente.user_id
+              ? <span className="badge bg-green-soft text-green"><UserCheck size={12} className="mr-1" />tem acesso ao portal</span>
+              : <span className="badge bg-bg text-muted">sem acesso ao portal</span>}
+          </span>
         }
       />
 
@@ -57,41 +64,59 @@ export default async function ClienteFicha({ params }: { params: Promise<{ id: s
         <Kpi label="Cliente desde" value={formatDateBR(desde)} hint={cliente.origin === "planilha" ? "primeiro movimento da ficha A a Z" : "cadastrado no sistema"} />
       </div>
 
-      {cliente.gross_income_cents ? (
-        <div className="mt-3 card flex flex-wrap items-center gap-x-8 gap-y-2 px-5 py-3.5 text-sm">
-          <span>
-            <span className="text-muted">Renda bruta </span>
-            <b className="text-navy tabular-nums">{formatBRL(cliente.gross_income_cents)}</b>
-            <span className="text-muted">/mês</span>
-          </span>
-          <span>
-            <span className="text-muted">Fonte </span>
-            <b className="text-navy">{INCOME_SOURCE[cliente.income_source as IncomeSource] ?? "—"}</b>
-          </span>
-          {cliente.income_company && (
-            <span><span className="text-muted">Empresa </span><b className="text-navy">{cliente.income_company}</b></span>
-          )}
-          {cliente.income_cnpj && (
-            <span className="tabular-nums"><span className="text-muted">CNPJ </span><b className="text-navy">{formatCNPJ(cliente.income_cnpj)}</b></span>
-          )}
-          {cliente.employment_months ? (
+      {/* A renda fica no topo porque é o que decide valor e taxa — sem ela a
+          ficha não serve para analisar crédito, e isso precisa doer na vista. */}
+      <div className={`card mt-3 flex flex-wrap items-center gap-x-8 gap-y-2 px-5 py-3.5 text-sm ${cliente.gross_income_cents ? "" : "ring-1 ring-warn/30"}`}>
+        {cliente.gross_income_cents ? (
+          <>
             <span>
-              <span className="text-muted">Há </span>
-              <b className="text-navy">
-                {cliente.employment_months >= 12
-                  ? `${Math.floor(cliente.employment_months / 12)} ano${Math.floor(cliente.employment_months / 12) > 1 ? "s" : ""}`
-                  : `${cliente.employment_months} meses`}
-              </b>
+              <span className="text-muted">Renda bruta </span>
+              <b className="tabular-nums text-navy">{formatBRL(cliente.gross_income_cents)}</b>
+              <span className="text-muted">/mês</span>
             </span>
-          ) : null}
-          {/* comprometimento: quanto do que entra por mês já está preso na dívida */}
-          {atraso === 0 && contratos.length > 0 && (
+            <span>
+              <span className="text-muted">Fonte </span>
+              <b className="text-navy">{INCOME_SOURCE[cliente.income_source as IncomeSource] ?? "—"}</b>
+            </span>
+            {cliente.income_company && (
+              <span><span className="text-muted">Empresa </span><b className="text-navy">{cliente.income_company}</b></span>
+            )}
+            {cliente.income_cnpj && (
+              <span className="tabular-nums"><span className="text-muted">CNPJ </span><b className="text-navy">{formatCNPJ(cliente.income_cnpj)}</b></span>
+            )}
+            {cliente.employment_months ? (
+              <span>
+                <span className="text-muted">Há </span>
+                <b className="text-navy">
+                  {cliente.employment_months >= 12
+                    ? `${Math.floor(cliente.employment_months / 12)} ano${Math.floor(cliente.employment_months / 12) > 1 ? "s" : ""}`
+                    : `${cliente.employment_months} meses`}
+                </b>
+              </span>
+            ) : null}
+            {saldo > 0 && (
+              <span>
+                <span className="text-muted">Dívida sobre a renda </span>
+                <b className={saldo / cliente.gross_income_cents > 3 ? "text-danger" : "text-navy"}>
+                  {(saldo / cliente.gross_income_cents).toFixed(1).replace(".", ",")}x
+                </b>
+              </span>
+            )}
             <span className="ml-auto text-xs text-muted">
               declarada em {formatDateBR(cliente.income_updated_at ?? cliente.updated_at)}
             </span>
-          )}
-        </div>
-      ) : null}
+          </>
+        ) : (
+          <>
+            <span className="flex items-center gap-2 font-semibold text-warn">
+              <Wallet size={15} /> Renda não informada
+            </span>
+            <span className="text-muted">
+              Sem fonte, tempo e valor não dá para dimensionar o crédito. Preencha no bloco Renda, abaixo.
+            </span>
+          </>
+        )}
+      </div>
 
       <div className="mt-6 grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,420px)]">
         <section className="card p-5">
@@ -112,6 +137,8 @@ export default async function ClienteFicha({ params }: { params: Promise<{ id: s
               employment_months: cliente.employment_months,
               gross_income_cents: cliente.gross_income_cents,
             }}
+            agentes={agentes}
+            agenteAtual={agente?.agent_id ?? null}
           />
           {cliente.origin === "planilha" && (
             <p className="mt-4 flex items-start gap-1.5 border-t border-line pt-3 text-[11px] text-muted">

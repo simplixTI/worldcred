@@ -127,6 +127,37 @@ describeIf("cadastro de clientes no admin", () => {
     expect(semRenda.some((r) => r.id === id)).toBe(false); // este já declarou
   });
 
+  it("aponta o agente responsável quando o cliente não veio pelo link", async () => {
+    const agentes = await svc.activeAgents();
+    expect(agentes.length).toBeGreaterThan(0);
+    const a1 = agentes[0];
+
+    expect(await svc.clientAgent(id)).toBeNull();
+    await svc.saveClient({ id, full_name: `Cliente Agente ${suffix}`, cpf, agent_id: a1.id }, ADMIN);
+    const vinc = await svc.clientAgent(id);
+    expect(vinc!.agent_id).toBe(a1.id);
+    expect(vinc!.full_name).toBe(a1.full_name);
+
+    // trocar não pode deixar duas linhas para o mesmo cliente
+    const a2 = agentes[1] ?? a1;
+    await svc.saveClient({ id, full_name: `Cliente Agente ${suffix}`, cpf, agent_id: a2.id }, ADMIN);
+    const { data: linhas } = await db.from("agent_customers").select("agent_id").eq("customer_id", id);
+    expect(linhas!.length).toBe(1);
+    expect(linhas![0].agent_id).toBe(a2.id);
+
+    // e dá para desvincular
+    await svc.saveClient({ id, full_name: `Cliente Agente ${suffix}`, cpf, agent_id: null }, ADMIN);
+    expect(await svc.clientAgent(id)).toBeNull();
+  });
+
+  it("não mexe na indicação quando o campo nem vem no formulário", async () => {
+    const agentes = await svc.activeAgents();
+    await svc.saveClient({ id, full_name: `Cliente X ${suffix}`, cpf, agent_id: agentes[0].id }, ADMIN);
+    await svc.saveClient({ id, full_name: `Cliente Y ${suffix}`, cpf }, ADMIN); // sem agent_id
+    expect((await svc.clientAgent(id))?.agent_id).toBe(agentes[0].id);
+    await svc.saveClient({ id, full_name: `Cliente Z ${suffix}`, cpf, agent_id: null }, ADMIN);
+  });
+
   it("lista o cliente com o que falta no cadastro", async () => {
     const rows = await svc.listClients({ busca: suffix });
     const meu = rows.find((r) => r.id === id);

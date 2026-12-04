@@ -2,11 +2,13 @@ import Link from "next/link";
 import { PageTitle } from "@/components/ui";
 import { PageEnter } from "@/components/motion";
 import { ClientForm } from "../client-form";
+import { activeAgents } from "@/lib/services/clients";
 import { ArrowLeft } from "lucide-react";
 
 export const metadata = { title: "Novo cliente · WorldCred" };
 
-export default function NovoCliente() {
+export default async function NovoCliente() {
+  const agentes = await activeAgents();
   return (
     <PageEnter>
       <Link href="/admin/clientes" className="mb-4 inline-flex items-center gap-1.5 text-sm font-semibold text-muted hover:text-navy">
@@ -23,6 +25,8 @@ export default function NovoCliente() {
             income_source: null, income_cnpj: null, income_company: null,
             employment_months: null, gross_income_cents: null,
           }}
+          agentes={agentes}
+          agenteAtual={null}
         />
       </div>
     </PageEnter>
