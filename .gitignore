@@ -50,3 +50,6 @@ TESTE REL.xlsx
 scripts/migracao/carteira.json
 scripts/migracao/RELATORIO.txt
 scripts/migracao/backup-pre-limpeza-*.json
+
+# capturas de tela de verificacao de layout
+.shots/

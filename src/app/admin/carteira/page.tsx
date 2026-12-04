@@ -143,7 +143,7 @@ export default async function Carteira({ searchParams }: { searchParams: Promise
         </div>
       )}
 
-      <div className="mt-6 grid gap-4 lg:grid-cols-[1fr_320px]">
+      <div className="mt-6 grid gap-4 lg:grid-cols-[1fr_320px] 2xl:grid-cols-[1fr_380px]">
         <section>
           <h2 className="mb-3 text-sm font-bold uppercase tracking-[0.08em] text-muted">
             {rows.length} {rows.length === 1 ? "contrato" : "contratos"}
@@ -183,24 +183,26 @@ function GrupoCard({ titulo, rows, href, ativo }: {
   return (
     <div className="card p-4">
       <h3 className="mb-3 text-xs font-bold uppercase tracking-[0.08em] text-muted">{titulo}</h3>
-      <ul className="space-y-2.5">
+      <ul className="space-y-1">
         {rows.map((r) => (
           <li key={r.chave}>
             <Link
               href={href(r.chave)}
               title={r.dica}
-              className={`block rounded-xl px-2.5 py-2 transition-colors hover:bg-bg ${ativo === r.chave ? "bg-bg ring-1 ring-navy/15" : ""}`}
+              className={`block rounded-xl px-2.5 py-2.5 transition-colors hover:bg-bg ${ativo === r.chave ? "bg-bg ring-1 ring-navy/15" : ""}`}
             >
-              <div className="flex items-baseline justify-between gap-2 text-sm">
-                <span className="truncate font-semibold text-navy">{r.rotulo ?? r.chave}</span>
-                <span className="shrink-0 tabular-nums font-bold text-navy">{formatBRL(r.saldo_devedor_cents)}</span>
+              {/* Nome em cima e valor embaixo: lado a lado, "R$ 287.000,00" não
+                  cabia ao lado do rótulo e empurrava um dos dois para fora. */}
+              <div className="truncate text-sm font-semibold text-navy">{r.rotulo ?? r.chave}</div>
+              <div className="mt-0.5 text-xl font-extrabold leading-none tabular-nums text-navy">
+                {formatBRL(r.saldo_devedor_cents)}
               </div>
               {/* a fatia vermelha mostra quanto daquele grupo está vencido */}
-              <div className="mt-1.5 flex h-1.5 overflow-hidden rounded-full bg-bg">
+              <div className="mt-2 flex h-2 overflow-hidden rounded-full bg-bg">
                 <span className="h-full bg-green" style={{ width: `${((r.saldo_devedor_cents - r.atraso_cents) / max) * 100}%` }} />
                 <span className="h-full bg-danger" style={{ width: `${(r.atraso_cents / max) * 100}%` }} />
               </div>
-              <div className="mt-1 flex justify-between text-[11px] text-muted">
+              <div className="mt-1.5 flex flex-wrap justify-between gap-x-2 text-[11px] text-muted">
                 <span>{r.contratos} {r.contratos === 1 ? "contrato" : "contratos"}</span>
                 {r.atrasados > 0
                   ? <span className="font-semibold text-danger">{r.atrasados} em atraso</span>

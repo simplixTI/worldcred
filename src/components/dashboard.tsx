@@ -22,16 +22,34 @@ export function ReceivablesBar({ segments }: { segments: Segment[] }) {
           <motion.div key={s.key} className={`${TONE[s.tone]} h-full`} initial={reduce ? false : { width: 0 }} animate={{ width: `${(s.cents / total) * 100}%` }} transition={{ duration: 0.8, ease: EASE, delay: i * 0.06 }} title={`${s.label}: ${formatBRL(s.cents)}`} />
         ))}
       </div>
-      <ul className="mt-4 grid grid-cols-2 md:grid-cols-5 gap-2">
-        {segments.map((s) => (
-          <li key={s.key}>
-            <Link href={s.href} className="group block rounded-xl px-3 py-2.5 -mx-1 transition-colors hover:bg-bg">
-              <span className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted whitespace-nowrap"><span className={`w-2 h-2 rounded-full ${DOT[s.tone]}`} aria-hidden />{s.label}</span>
-              <span className={`block text-lg font-extrabold tabular-nums mt-0.5 ${s.tone === "danger" && s.cents > 0 ? "text-danger" : "text-navy"}`}><CountUp value={s.cents} kind="brl" /></span>
-              <span className="text-[11px] text-muted">{total > 1 ? Math.round((s.cents / total) * 100) : 0}% · ver lista <span className="inline-block transition-transform group-hover:translate-x-0.5">→</span></span>
-            </Link>
-          </li>
-        ))}
+      {/* Uma linha por faixa, não cinco colunas magras: a R$ 107.765,00 em peso
+          extrabold não cabe em 1/5 do card e colidia com a vizinha. Em linha, os
+          valores alinham à direita numa coluna só — é o que se lê de longe. */}
+      <ul className="mt-4 divide-y divide-line">
+        {segments.map((s) => {
+          const pct = total > 1 ? Math.round((s.cents / total) * 100) : 0;
+          const alerta = s.tone === "danger" && s.cents > 0;
+          return (
+            <li key={s.key}>
+              <Link
+                href={s.href}
+                className="group grid grid-cols-[auto_1fr_auto] items-center gap-x-3 gap-y-1 rounded-xl px-2 py-3 transition-colors hover:bg-bg"
+              >
+                <span className={`h-2.5 w-2.5 rounded-full ${DOT[s.tone]}`} aria-hidden />
+                <span className="min-w-0">
+                  <span className={`block text-sm font-bold ${alerta ? "text-danger" : "text-navy"}`}>{s.label}</span>
+                  <span className="block text-xs text-muted">
+                    {pct}% da carteira
+                    <span className="ml-1 inline-block opacity-0 transition-all group-hover:translate-x-0.5 group-hover:opacity-100">ver lista →</span>
+                  </span>
+                </span>
+                <span className={`justify-self-end text-xl 2xl:text-2xl font-extrabold tabular-nums whitespace-nowrap ${alerta ? "text-danger" : "text-navy"}`}>
+                  <CountUp value={s.cents} kind="brl" />
+                </span>
+              </Link>
+            </li>
+          );
+        })}
       </ul>
     </div>
   );
@@ -43,16 +61,18 @@ export function CashPair({ outCents, inCents, outHref, inHref }: { outCents: num
   const reduce = useReducedMotion();
   return (
     <div>
-      <div className="grid grid-cols-2 gap-6">
-        <Link href={outHref} className="group">
+      {/* Empilha enquanto os dois valores não couberem lado a lado: em milhões,
+          duas colunas de text-4xl tabular se encontram no meio. */}
+      <div className="grid gap-5 sm:grid-cols-2 sm:gap-6">
+        <Link href={outHref} className="group min-w-0">
           <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-white/60">Principal desembolsado</span>
-          <span className="block text-3xl md:text-4xl font-extrabold tabular-nums text-white leading-none mt-2"><CountUp value={outCents} kind="brl" /></span>
-          <span className="text-xs text-white/55 group-hover:text-white/80 transition-colors">saiu via Pix no período →</span>
+          <span className="mt-2 block text-[clamp(1.75rem,2.6vw,2.75rem)] font-extrabold leading-none tabular-nums text-white"><CountUp value={outCents} kind="brl" /></span>
+          <span className="text-xs text-white/55 transition-colors group-hover:text-white/80">saiu via Pix no período →</span>
         </Link>
-        <Link href={inHref} className="group text-right">
+        <Link href={inHref} className="group min-w-0 sm:text-right">
           <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-green-soft/80">Recebido</span>
-          <span className="block text-3xl md:text-4xl font-extrabold tabular-nums text-green-bright leading-none mt-2"><CountUp value={inCents} kind="brl" /></span>
-          <span className="text-xs text-white/55 group-hover:text-white/80 transition-colors">entrou em parcelas no período →</span>
+          <span className="mt-2 block text-[clamp(1.75rem,2.6vw,2.75rem)] font-extrabold leading-none tabular-nums text-green-bright"><CountUp value={inCents} kind="brl" /></span>
+          <span className="text-xs text-white/55 transition-colors group-hover:text-white/80">entrou em parcelas no período →</span>
         </Link>
       </div>
       <div className="mt-5 flex h-2 w-full overflow-hidden rounded-full bg-white/10">

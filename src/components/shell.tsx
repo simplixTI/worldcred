@@ -13,7 +13,7 @@ export function AppShell({ session, nav, children, portalLabel }: { session: Ses
   return (
     <div className="min-h-dvh flex flex-col">
       <header className="brand-mesh text-white sticky top-0 z-20 shadow-[0_8px_30px_-18px_rgba(6,16,46,0.9)]">
-        <div className="mx-auto max-w-6xl px-4 h-16 flex items-center justify-between gap-3">
+        <div className="mx-auto max-w-6xl 2xl:max-w-[104rem] px-4 2xl:px-8 h-16 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <Link href={nav[0]?.href ?? "/"} className="shrink-0 flex items-center" aria-label="WorldCred — início">
               <Image src="/logo-wc-white.png" alt="WorldCred" width={229} height={40} priority className="h-10 w-auto" />
@@ -35,7 +35,7 @@ export function AppShell({ session, nav, children, portalLabel }: { session: Ses
         </div>
         <NavTabs items={nav} />
       </header>
-      <main className="mx-auto w-full max-w-6xl px-4 py-6 md:py-8 flex-1"><PageEnter>{children}</PageEnter></main>
+      <main className="mx-auto w-full max-w-6xl 2xl:max-w-[104rem] px-4 2xl:px-8 py-6 md:py-8 flex-1"><PageEnter>{children}</PageEnter></main>
       <footer className="text-center text-xs text-muted py-5">World Serviços de Crédito LTDA · CNPJ 35.850.108/0001-58</footer>
     </div>
   );
