@@ -6,6 +6,7 @@ e dela que saem saldo devedor, parcelas em aberto e a cobranca do mes. As etapas
 anteriores so contam para o historico de recebimento.
 """
 import json
+import re
 from collections import Counter, defaultdict
 from pathlib import Path
 
@@ -28,11 +29,27 @@ def eq(a, b, tol=1):
     return None if a is None or b is None else abs(a - b) <= tol
 
 
+def pago(cob):
+    """Quanto entrou nesta cobranca. FALTA n significa que faltou n do valor."""
+    st = (cob["status"] or "").upper()
+    if st == "PAGO":
+        return cob["valor_cents"]
+    m = re.match(r"^FALTA\s+([\d.,]+)$", st)
+    if m:
+        falta = round(float(m.group(1).replace(".", "").replace(",", ".")) * 100)
+        return max(0, cob["valor_cents"] - falta)
+    return 0
+
+
 def split(cob, etapa):
-    """Divide uma cobranca paga em (juros, amortizacao)."""
-    v = cob["valor_cents"]
+    """Divide o que entrou numa cobranca em (juros, amortizacao)."""
+    v = pago(cob)
+    if v == 0:
+        return 0, 0
+    # recebimento parcial divide na mesma proporcao do juros/principal da parcela
+    frac = v / cob["valor_cents"] if cob["valor_cents"] else 0
     if cob["juros_cents"] is not None:
-        return cob["juros_cents"], (cob["principal_cents"] or 0)
+        return round(cob["juros_cents"] * frac), round((cob["principal_cents"] or 0) * frac)
     if cob["descricao"].upper().startswith("JUROS"):
         return v, 0
     taxa = etapa.get("taxa") or 0
@@ -84,9 +101,9 @@ for f in fichas:
             continue
         pagas = [c for c in cobr if c["status"] == "PAGO"]
         abertas = [c for c in cobr if c["status"] != "PAGO"]
-        jr = sum(split(c, e)[0] for c in pagas)
-        am = sum(split(c, e)[1] for c in pagas)
-        rec = sum(c["valor_cents"] for c in pagas)
+        jr = sum(split(c, e)[0] for c in cobr)
+        am = sum(split(c, e)[1] for c in cobr)
+        rec = sum(pago(c) for c in cobr)
         ar = sum(c["valor_cents"] for c in abertas)
         mark = ">" if i == f["etapa_vigente"] else " "
         print(f"  {mark} etapa {i} {e['rotulo'][:24]:24} base {brl(e['base_cents'])} "
@@ -119,7 +136,7 @@ for label, n, c in [
     ("Principal liberado (emprestimo/complemento/servico)", None, tot["liberado"]),
     ("Baixas de principal lancadas direto na ficha", None, tot["baixas_mov"]),
     ("", None, None),
-    ("RECEBIDO (cobrancas com status PAGO, todas as etapas)", tot["pagas"], tot["recebido"]),
+    ("RECEBIDO (inclui o parcial das cobrancas FALTA)", tot["pagas"], tot["recebido"]),
     ("   juros recebido", None, tot["juros_recebido"]),
     ("   amortizacao recebida", None, tot["amortizado"]),
     ("", None, None),

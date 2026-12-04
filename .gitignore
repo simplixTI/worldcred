@@ -49,3 +49,4 @@ A a Z TESTE.xlsx
 TESTE REL.xlsx
 scripts/migracao/carteira.json
 scripts/migracao/RELATORIO.txt
+scripts/migracao/backup-pre-limpeza-*.json
