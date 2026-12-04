@@ -7,6 +7,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   const session = await requireRole(["admin"], { mfa: true });
   const nav = [
     { href: "/admin", label: "Painel" },
+    { href: "/admin/clientes", label: "Clientes" },
     { href: "/admin/carteira", label: "Carteira" },
     { href: "/admin/leads", label: "Leads" },
     { href: "/admin/propostas", label: "Aprovações" },

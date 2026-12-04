@@ -1,0 +1,26 @@
+import Link from "next/link";
+import { PageTitle } from "@/components/ui";
+import { PageEnter } from "@/components/motion";
+import { ClientForm } from "../client-form";
+import { ArrowLeft } from "lucide-react";
+
+export const metadata = { title: "Novo cliente · WorldCred" };
+
+export default function NovoCliente() {
+  return (
+    <PageEnter>
+      <Link href="/admin/clientes" className="mb-4 inline-flex items-center gap-1.5 text-sm font-semibold text-muted hover:text-navy">
+        <ArrowLeft size={14} /> Clientes
+      </Link>
+      <PageTitle
+        title="Novo cliente"
+        subtitle="Para quem a operação já conhece. Quem chega pelo site se cadastra sozinho em /cadastro."
+      />
+      <div className="card max-w-3xl p-5">
+        <ClientForm
+          cliente={{ nickname: "", full_name: "", cpf: "", phone: "", email: "", address: "", document_rg: "" }}
+        />
+      </div>
+    </PageEnter>
+  );
+}

@@ -10,6 +10,7 @@ import { mockPix } from "@/lib/pix";
 import { whatsappProvider } from "@/lib/messaging";
 import { processPixWebhook } from "@/lib/services/webhook";
 import { env } from "@/lib/env";
+import { saveClient, type SaveClientInput } from "@/lib/services/clients";
 
 export type ActionState = { error?: string; ok?: string } | undefined;
 
@@ -132,3 +133,11 @@ export async function refreshWhatsAppPairing(): Promise<{ error?: string; qr?: s
     return { qr: r.qrBase64, code: r.pairingCode, state: r.state };
   } catch (e) { return { error: (e as Error).message }; }
 }
+
+// ---------- Cadastro de clientes ----------
+export const saveClientAction = wrap(async (input: SaveClientInput) => {
+  const s = await admin();
+  const id = await saveClient(input, s.userId);
+  revalidatePath(`/admin/clientes/${id}`);
+  return input.id ? "Cadastro atualizado." : "Cliente cadastrado.";
+}, ["/admin/clientes", "/admin/carteira"]);

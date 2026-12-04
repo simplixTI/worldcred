@@ -1,0 +1,135 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { PageTitle, Kpi, Alert, Money, Empty } from "@/components/ui";
+import { PageEnter } from "@/components/motion";
+import { TONE, type Situacao } from "@/components/portfolio-tone";
+import { ClientForm } from "../client-form";
+import { getClient } from "@/lib/services/clients";
+import { KIND_LABEL, type ContractKind } from "@/lib/services/portfolio";
+import { formatBRL } from "@/lib/finance/money";
+import { formatDateBR } from "@/lib/finance/dates";
+import { ArrowLeft, FileSpreadsheet, UserCheck } from "lucide-react";
+
+export const metadata = { title: "Cliente · WorldCred" };
+
+export default async function ClienteFicha({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const r = await getClient(id);
+  if (!r) notFound();
+  const { cliente, contratos, faltando, desde } = r;
+
+  const saldo = contratos.reduce((s, c) => s + Number(c.saldo_devedor_cents), 0);
+  const atraso = contratos.reduce((s, c) => s + Number(c.atraso_cents), 0);
+  const recebido = contratos.reduce((s, c) => s + Number(c.recebido_cents), 0);
+  const legacy = (cliente.legacy_ref ?? {}) as Record<string, string | number>;
+
+  return (
+    <PageEnter>
+      <Link href="/admin/clientes" className="mb-4 inline-flex items-center gap-1.5 text-sm font-semibold text-muted hover:text-navy">
+        <ArrowLeft size={14} /> Clientes
+      </Link>
+
+      <PageTitle
+        title={cliente.nickname || cliente.full_name}
+        subtitle={cliente.nickname && cliente.full_name !== cliente.nickname ? cliente.full_name : undefined}
+        action={
+          cliente.user_id
+            ? <span className="badge bg-green-soft text-green"><UserCheck size={12} className="mr-1" />tem acesso ao portal</span>
+            : <span className="badge bg-bg text-muted">sem acesso ao portal</span>
+        }
+      />
+
+      {faltando.length > 0 && (
+        <div className="mb-4">
+          <Alert kind="warn">
+            Falta {faltando.join(", ")} neste cadastro.
+            {faltando.includes("telefone") && " Sem telefone, a régua de WhatsApp não alcança este cliente."}
+          </Alert>
+        </div>
+      )}
+
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <Kpi label="Saldo devedor" cents={saldo} hint={`${contratos.length} ${contratos.length === 1 ? "contrato" : "contratos"}`} />
+        <Kpi label="Em atraso" cents={atraso} hint={atraso > 0 ? "vencido e não pago" : "nada vencido"} />
+        <Kpi label="Já recebido" cents={recebido} hint="somando as renegociações" />
+        <Kpi label="Cliente desde" value={formatDateBR(desde)} hint={cliente.origin === "planilha" ? "primeiro movimento da ficha A a Z" : "cadastrado no sistema"} />
+      </div>
+
+      <div className="mt-6 grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,420px)]">
+        <section className="card p-5">
+          <h2 className="mb-4 text-sm font-bold uppercase tracking-[0.08em] text-muted">Cadastro</h2>
+          <ClientForm
+            cliente={{
+              id: cliente.id,
+              nickname: cliente.nickname,
+              full_name: cliente.full_name,
+              cpf: cliente.cpf,
+              phone: cliente.phone,
+              email: cliente.email,
+              address: cliente.address,
+              document_rg: cliente.document_rg,
+            }}
+          />
+          {cliente.origin === "planilha" && (
+            <p className="mt-4 flex items-start gap-1.5 border-t border-line pt-3 text-[11px] text-muted">
+              <FileSpreadsheet size={12} className="mt-0.5 shrink-0" />
+              Importado da ficha &ldquo;A a Z&rdquo;, linha {legacy.ficha_linha}
+              {legacy.responsavel ? ` · responsável ${legacy.responsavel}` : ""}
+              {legacy.socio ? ` · sócios ${legacy.socio}` : ""}. O que você editar aqui vale a partir de agora;
+              a planilha não é mais consultada.
+            </p>
+          )}
+        </section>
+
+        <section>
+          <h2 className="mb-3 text-sm font-bold uppercase tracking-[0.08em] text-muted">
+            Contratos ({contratos.length})
+          </h2>
+          {contratos.length === 0 ? (
+            <Empty>Este cliente ainda não tem contrato.</Empty>
+          ) : (
+            <ul className="space-y-3">
+              {contratos.map((c) => {
+                const tone = TONE[c.situacao as Situacao] ?? TONE["sem cobranca"];
+                return (
+                  <li key={c.id}>
+                    <Link
+                      href={`/admin/carteira/${c.id}`}
+                      className={`card block overflow-hidden ring-1 ${tone.ring} transition-shadow hover:shadow-lg`}
+                    >
+                      <div className={`flex items-center justify-between gap-2 px-4 py-2 ${tone.band}`}>
+                        <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.1em]">
+                          <tone.Icon size={13} />
+                          {tone.label}
+                        </span>
+                        <span className="font-mono text-[11px] opacity-70">{c.number}</span>
+                      </div>
+                      <div className="p-4">
+                        <div className="text-xs text-muted">
+                          {KIND_LABEL[c.kind as ContractKind] ?? c.kind}
+                          {" · "}
+                          <span className="tabular-nums">{(Number(c.monthly_rate) * 100).toFixed(2).replace(".", ",")}% a.m.</span>
+                        </div>
+                        <div className="mt-1 text-2xl font-extrabold leading-none tabular-nums text-navy">
+                          {formatBRL(c.saldo_devedor_cents)}
+                        </div>
+                        <div className="mt-2 flex flex-wrap justify-between gap-x-3 text-xs text-muted">
+                          <span>{c.pagas} de {c.parcelas} parcelas</span>
+                          {Number(c.atraso_cents) > 0 && (
+                            <span className="font-bold text-danger">
+                              <Money cents={c.atraso_cents} /> em atraso
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+      </div>
+    </PageEnter>
+  );
+}

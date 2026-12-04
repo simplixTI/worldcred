@@ -45,8 +45,18 @@ const pior = await (async () => {
   return (await r.json())[0]?.id;
 })();
 
+// um cliente com cadastro incompleto é o pior caso da ficha
+const cliente = await (async () => {
+  const r = await fetch(`${env.NEXT_PUBLIC_SUPABASE_URL}/rest/v1/customers`
+    + "?select=id&origin=eq.planilha&cpf=is.null&limit=1",
+    { headers: { apikey: env.SUPABASE_SERVICE_ROLE_KEY, Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}` } });
+  return (await r.json())[0]?.id;
+})();
+
 const PAGINAS = [
   { nome: "painel", path: "/admin" },
+  { nome: "clientes", path: "/admin/clientes" },
+  ...(cliente ? [{ nome: "cliente", path: `/admin/clientes/${cliente}` }] : []),
   { nome: "carteira", path: "/admin/carteira" },
   { nome: "carteira-atrasado", path: "/admin/carteira?situacao=atrasado" },
   ...(pior ? [{ nome: "contrato", path: `/admin/carteira/${pior}` }] : []),
