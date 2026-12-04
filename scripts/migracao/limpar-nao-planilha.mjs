@@ -49,27 +49,32 @@ if (legacyContracts.length === 0) {
 }
 
 // ---------------------------------------------------------------- o que sai
-// Ordem respeita as chaves estrangeiras: folhas primeiro, raízes depois.
+// Ordem topologica das chaves estrangeiras (quem referencia sai antes de quem e
+// referenciado), extraida de pg_constraint. Nao reordene no olho: reconciliation_items
+// aponta para payments, payments aponta para pix_charges e provider_events, e
+// portal_links aponta para installments.
+const TODAS = "id=not.is.null";
+const semCliente = `customer_id=not.${inSet(legacyCustomers)}`;
+const semContrato = `contract_id=not.${inSet(legacyContracts)}`;
+
 const alvos = [
-  // tabelas sem vínculo com cliente/contrato: tudo sai
-  { tabela: "payments", filtro: "id=not.is.null" },
-  { tabela: "payment_claims", filtro: "id=not.is.null" },
-  { tabela: "reconciliation_items", filtro: "id=not.is.null" },
-  { tabela: "provider_events", filtro: "id=not.is.null" },
-  { tabela: "mock_pix_state", filtro: "id=not.is.null" },
-  { tabela: "leads", filtro: "id=not.is.null" },
-  // vinculadas: só o que não é da carteira do Excel
-  { tabela: "message_queue", filtro: `customer_id=not.${inSet(legacyCustomers)}` },
-  { tabela: "collection_cases", filtro: `customer_id=not.${inSet(legacyCustomers)}` },
-  { tabela: "pix_charges", filtro: "id=not.is.null" },
-  { tabela: "card_operations", filtro: "id=not.is.null" },
-  { tabela: "disbursements", filtro: `contract_id=not.${inSet(legacyContracts)}` },
-  { tabela: "installments", filtro: `contract_id=not.${inSet(legacyContracts)}` },
+  { tabela: "reconciliation_items", filtro: TODAS },
+  { tabela: "payments", filtro: TODAS },
+  { tabela: "portal_links", filtro: semCliente },
+  { tabela: "pix_charges", filtro: TODAS },
+  { tabela: "payment_claims", filtro: TODAS },
+  { tabela: "message_queue", filtro: semCliente },
+  { tabela: "collection_cases", filtro: semCliente },
+  { tabela: "installments", filtro: semContrato },
+  { tabela: "disbursements", filtro: semContrato },
   { tabela: "contracts", filtro: "origin=neq.planilha" },
-  { tabela: "proposals", filtro: "id=not.is.null" },
-  { tabela: "portal_links", filtro: `customer_id=not.${inSet(legacyCustomers)}` },
-  { tabela: "agent_customers", filtro: `customer_id=not.${inSet(legacyCustomers)}` },
+  { tabela: "proposals", filtro: TODAS },
+  { tabela: "leads", filtro: TODAS },
+  { tabela: "card_operations", filtro: TODAS },
+  { tabela: "agent_customers", filtro: semCliente },
   { tabela: "customers", filtro: "origin=neq.planilha" },
+  { tabela: "provider_events", filtro: TODAS },
+  { tabela: "mock_pix_state", filtro: TODAS },
 ];
 
 // ---------------------------------------------------------------- backup
